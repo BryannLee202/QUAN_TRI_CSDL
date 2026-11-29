@@ -690,7 +690,11 @@ export default function Farm3DPage() {
                       </button>
                     </div>
                     <p className="text-sm font-bold">
-                      {selectedTray.speciesName || "Khay trống sẵn sàng cho thuê"}
+                      {selectedTray.status === "OCCUPIED"
+                        ? selectedTray.speciesName || "Đang nuôi trồng"
+                        : selectedTray.status === "MAINTENANCE"
+                        ? "Khay trống • Đang bảo trì định kỳ"
+                        : "Khay trống • Sẵn sàng cho thuê (Chưa có phôi nấm)"}
                     </p>
 
                     {isOwnedSelected && (

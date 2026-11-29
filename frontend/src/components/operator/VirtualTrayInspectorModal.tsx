@@ -193,14 +193,17 @@ export default function VirtualTrayInspectorModal({
   const shelfPad = String(tray.shelfLevel || 1).padStart(2, "0");
   const shortCode = formatShortCode(tray);
 
-  // Xác định chuẩn loại nấm của khay và buồng nuôi
-  const resolvedSpeciesName =
-    tray.speciesName ||
-    (tray.roomId === 2
-      ? "Nấm Hầu Thủ (Lion's Mane)"
-      : tray.roomId === 3
-      ? "Đông Trùng Hạ Thảo"
-      : "Nấm Bào Ngư Xám Nhật");
+  // Xác định chuẩn loại nấm của khay (Chỉ khay OCCUPIED mới có nấm; khay trống AVAILABLE / MAINTENANCE hiển thị rõ chưa có nấm)
+  const resolvedSpeciesName = isOccupied
+    ? tray.speciesName ||
+      (tray.roomId === 2
+        ? "Nấm Hầu Thủ (Lion's Mane)"
+        : tray.roomId === 3
+        ? "Đông Trùng Hạ Thảo"
+        : "Nấm Bào Ngư Xám Nhật")
+    : isMaintenance
+    ? "Khay trống • Đang bảo trì"
+    : "Khay trống • Chưa có phôi nấm";
 
   // Thông số vi khí hậu thực tế tại vị trí khay
   const seed = (tray.trayId || 1) % 9;
@@ -208,7 +211,7 @@ export default function VirtualTrayInspectorModal({
   const localHumidity = Math.min(98.5, Number((89.2 + seed * 0.4 + humidityBoost).toFixed(1)));
   const localCo2 = 570 + seed * 16;
   const localLux = spectrum === "NATURAL_LIGHT" ? 850 : spectrum === "HUMID_MIST" ? 320 : 150;
-  const growthProgress = isOccupied ? 68 + seed * 3 : isMaintenance ? 100 : 0;
+  const growthProgress = isOccupied ? 68 + seed * 3 : 0;
 
   // Chọn bộ 3 hình ảnh thực tế chất lượng cao theo đúng chủng loại nấm của từng buồng nuôi
   const { bay1ImageUrl, bay2ImageUrl, bay3ImageUrl, imageCaption, stageSubtitle } = (() => {
@@ -585,131 +588,169 @@ export default function VirtualTrayInspectorModal({
               onMouseLeave={handleMouseUpOrLeave}
               className="relative rounded-3xl overflow-hidden border-2 border-[#DECFC0] dark:border-[#474039] bg-[#1A130E] shadow-xl aspect-[16/9] max-h-[380px] select-none cursor-grab active:cursor-grabbing group"
             >
-              {/* DẢI KỆ PANORAMA 3 KHOANG RỘNG 260% * ZOOM (TẮT TRANSITION KHI ĐANG RÊ CHUỘT TRỰC TIẾP ĐỂ ĐẠT 60FPS TỨC THÌ) */}
-              <div
-                className={`absolute top-0 left-0 grid grid-cols-3 will-change-transform ${
-                  isPointerTracking ? "" : "transition-transform duration-300 ease-out"
-                } ${isTransitioningTray ? "opacity-90" : "opacity-100"}`}
-                style={{
-                  width: `${canvasWidthPct}%`,
-                  height: `${canvasHeightPct}%`,
-                  transform: `translate3d(${translateXPct}%, ${translateYPct}%, 0)`,
-                }}
-              >
-                {/* KHOANG 1 (0% -> 33% DẢI KỆ): DÃY KHAY ĐẦU KỆ */}
-                <div className="relative w-full h-full overflow-hidden border-r-2 border-stone-400/35">
-                  <img
-                    src={bay1ImageUrl}
-                    alt={`${imageCaption} - Khoang đầu kệ`}
-                    draggable={false}
-                    className={`w-full h-full object-cover ${
-                      spectrum === "HUMID_MIST"
-                        ? "brightness-95 contrast-105"
-                        : spectrum === "UVC_INSPECT"
-                        ? "hue-rotate-15 contrast-110 brightness-90"
-                        : "brightness-100"
-                    }`}
+              {/* DẢI KỆ PANORAMA 3 KHOANG CHO KHAY ĐANG NUÔI (OCCUPIED) HOẶC GIAO DIỆN KHOANG KỆ INOX TRỐNG KHI KHAY TRỐNG (!isOccupied) */}
+              {!isOccupied && viewAngle === "REAL_TRAY_CLOSEUP" ? (
+                <div className="absolute inset-0 bg-gradient-to-br from-[#1B140E] via-[#261C14] to-[#140E0A] flex flex-col items-center justify-center p-6 text-center select-none">
+                  {/* Lưới khung kệ thép Inox 304 phòng sạch */}
+                  <div
+                    className="absolute inset-0 opacity-15 pointer-events-none"
+                    style={{
+                      backgroundImage:
+                        "linear-gradient(to right, #C28E58 1px, transparent 1px), linear-gradient(to bottom, #C28E58 1px, transparent 1px)",
+                      backgroundSize: "36px 36px",
+                    }}
                   />
-                  <div className="absolute top-12 left-4 px-2.5 py-1 rounded-lg bg-black/65 backdrop-blur-xs text-[10px] font-bold text-[#E2BA78] border border-white/15 pointer-events-none">
-                    KHOANG ĐẦU KỆ {rackPad} (0% – 33%)
-                  </div>
-                </div>
-
-                {/* KHOANG 2 (33% -> 66% DẢI KỆ): DÃY KHAY GIỮA KỆ */}
-                <div className="relative w-full h-full overflow-hidden border-r-2 border-stone-400/35">
-                  <img
-                    src={bay2ImageUrl}
-                    alt={`${imageCaption} - Khoang giữa kệ`}
-                    draggable={false}
-                    className={`w-full h-full object-cover ${
-                      spectrum === "HUMID_MIST"
-                        ? "brightness-95 contrast-105"
-                        : spectrum === "UVC_INSPECT"
-                        ? "hue-rotate-15 contrast-110 brightness-90"
-                        : "brightness-100"
-                    }`}
-                  />
-                  <div className="absolute top-12 left-4 px-2.5 py-1 rounded-lg bg-black/65 backdrop-blur-xs text-[10px] font-bold text-sky-300 border border-white/15 pointer-events-none">
-                    KHOANG GIỮA KỆ {rackPad} (33% – 66%)
-                  </div>
-                </div>
-
-                {/* KHOANG 3 (66% -> 100% DẢI KỆ): DÃY KHAY CUỐI KỆ */}
-                <div className="relative w-full h-full overflow-hidden">
-                  <img
-                    src={bay3ImageUrl}
-                    alt={`${imageCaption} - Khoang cuối kệ`}
-                    draggable={false}
-                    className={`w-full h-full object-cover ${
-                      spectrum === "HUMID_MIST"
-                        ? "brightness-95 contrast-105"
-                        : spectrum === "UVC_INSPECT"
-                        ? "hue-rotate-15 contrast-110 brightness-90"
-                        : "brightness-100"
-                    }`}
-                  />
-                  <div className="absolute top-12 right-4 px-2.5 py-1 rounded-lg bg-black/65 backdrop-blur-xs text-[10px] font-bold text-emerald-300 border border-white/15 pointer-events-none">
-                    KHOANG CUỐI KỆ {rackPad} (66% – 100%)
-                  </div>
-                </div>
-
-                {/* Khung Nhận Diện AI Vision Neo Cố Định Theo Tọa Độ Vật Lý Của Khay Đang Chọn Trên Dải Kệ */}
-                {showAiBoxes && isOccupied && (
-                  <>
-                    <div
-                      className="absolute w-[14%] h-[36%] -translate-x-1/2 -translate-y-1/2 border-2 border-emerald-400/90 rounded-2xl bg-emerald-500/10 pointer-events-none shadow-lg"
-                      style={{
-                        left: `${selectedTrayPhysicalX}%`,
-                        top: `${Math.min(72, Math.max(28, selectedTrayPhysicalY + 12))}%`,
-                      }}
-                    >
-                      <div className="absolute -top-6 left-0 px-2 py-0.5 rounded-md bg-emerald-700/95 text-white text-[10px] font-bold whitespace-nowrap tabular-nums shadow-xs">
-                        Quả Thể ({shortCode}) • ĐK: {62 + seed}mm • Đạt 98.6%
-                      </div>
+                  <div className="relative z-10 max-w-md rounded-2xl bg-black/55 backdrop-blur-md border border-[#C28E58]/40 p-5 space-y-3 shadow-2xl">
+                    <div className="w-12 h-12 mx-auto rounded-2xl bg-[#FAF5EE]/10 border border-[#C28E58]/50 flex items-center justify-center text-2xl text-[#E2BA78]">
+                      {isMaintenance ? "🛠️" : "📭"}
                     </div>
-                  </>
-                )}
-
-                {/* CÁC ĐIỂM NEO KHAY THỰC TẾ DỌC SUỐT CHIỀU DÀI 3 KHOANG KỆ (TỪ ĐẦU KỆ #001 TỚI KỊCH CUỐI KỆ #010) */}
-                {traysOnCurrentRack.map((t, idx) => {
-                  const total = traysOnCurrentRack.length;
-                  const posXPct = total > 1 ? 7 + (idx / (total - 1)) * 84 : 50;
-                  const posYPct = 20 + (((t.shelfLevel || 1) - 1) % 5) * 13;
-                  const isCurrent = t.trayId === tray.trayId;
-                  const sCode = formatShortCode(t);
-                  return (
-                    <button
-                      key={t.trayId}
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectTray(t);
-                      }}
-                      style={{
-                        left: `${posXPct}%`,
-                        top: `${posYPct}%`,
-                      }}
-                      className={`absolute -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-xl text-[11px] font-bold tabular-nums transition shadow-lg flex items-center gap-1.5 cursor-pointer ${
-                        isCurrent
-                          ? "bg-emerald-700 text-white border-2 border-emerald-300 scale-110 z-20 ring-4 ring-emerald-500/30"
-                          : "bg-black/75 hover:bg-emerald-900/90 text-white/90 border border-white/30 z-10"
+                    <span
+                      className={`inline-block px-3 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border ${
+                        isMaintenance
+                          ? "bg-amber-950/80 text-amber-300 border-amber-500/50"
+                          : "bg-stone-800/90 text-[#E2BA78] border-[#C28E58]/50"
                       }`}
-                      title={`Nhấp để xem Khay ${t.trayCode} (Kệ ${t.rackNumber} • Tầng ${t.shelfLevel})`}
                     >
-                      <span
-                        className={`w-2 h-2 rounded-full ${
-                          t.status === "OCCUPIED"
-                            ? "bg-emerald-400 animate-pulse"
-                            : t.status === "MAINTENANCE"
-                            ? "bg-amber-400"
-                            : "bg-stone-300"
+                      {isMaintenance
+                        ? "KHOANG KỆ TRỐNG • ĐANG BẢO TRÌ & KHỬ KHUẨN UV-C"
+                        : "KHOANG KỆ ĐANG TRỐNG • CHƯA CÓ HÌNH ẢNH NẤM"}
+                    </span>
+                    <h4 className="text-sm sm:text-base font-extrabold text-[#FFF5EA]">
+                      Vị trí {shortCode} (Kệ {rackPad} • Tầng {shelfPad}) hiện chưa nuôi nấm
+                    </h4>
+                    <p className="text-xs text-[#DAC7B5] leading-relaxed">
+                      {isMaintenance
+                        ? "Khoang kệ đã được thu dọn và đang chiếu tia UV-C khử trùng bề mặt Inox 304. Không có bịch phôi nấm tại vị trí này."
+                        : "Đây là vị trí khay trống sẵn sàng (AVAILABLE). Camera chỉ ghi hình quả thể nấm sau khi khách hàng đăng ký thuê khay và kỹ thuật viên đặt phôi nấm lên kệ."}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  className={`absolute top-0 left-0 grid grid-cols-3 will-change-transform ${
+                    isPointerTracking ? "" : "transition-transform duration-300 ease-out"
+                  } ${isTransitioningTray ? "opacity-90" : "opacity-100"}`}
+                  style={{
+                    width: `${canvasWidthPct}%`,
+                    height: `${canvasHeightPct}%`,
+                    transform: `translate3d(${translateXPct}%, ${translateYPct}%, 0)`,
+                  }}
+                >
+                  {/* KHOANG 1 (0% -> 33% DẢI KỆ): DÃY KHAY ĐẦU KỆ */}
+                  <div className="relative w-full h-full overflow-hidden border-r-2 border-stone-400/35">
+                    <img
+                      src={bay1ImageUrl}
+                      alt={`${imageCaption} - Khoang đầu kệ`}
+                      draggable={false}
+                      className={`w-full h-full object-cover ${
+                        spectrum === "HUMID_MIST"
+                          ? "brightness-95 contrast-105"
+                          : spectrum === "UVC_INSPECT"
+                          ? "hue-rotate-15 contrast-110 brightness-90"
+                          : "brightness-100"
+                      }`}
+                    />
+                    <div className="absolute top-12 left-4 px-2.5 py-1 rounded-lg bg-black/65 backdrop-blur-xs text-[10px] font-bold text-[#E2BA78] border border-white/15 pointer-events-none">
+                      KHOANG ĐẦU KỆ {rackPad} (0% – 33%)
+                    </div>
+                  </div>
+
+                  {/* KHOANG 2 (33% -> 66% DẢI KỆ): DÃY KHAY GIỮA KỆ */}
+                  <div className="relative w-full h-full overflow-hidden border-r-2 border-stone-400/35">
+                    <img
+                      src={bay2ImageUrl}
+                      alt={`${imageCaption} - Khoang giữa kệ`}
+                      draggable={false}
+                      className={`w-full h-full object-cover ${
+                        spectrum === "HUMID_MIST"
+                          ? "brightness-95 contrast-105"
+                          : spectrum === "UVC_INSPECT"
+                          ? "hue-rotate-15 contrast-110 brightness-90"
+                          : "brightness-100"
+                      }`}
+                    />
+                    <div className="absolute top-12 left-4 px-2.5 py-1 rounded-lg bg-black/65 backdrop-blur-xs text-[10px] font-bold text-sky-300 border border-white/15 pointer-events-none">
+                      KHOANG GIỮA KỆ {rackPad} (33% – 66%)
+                    </div>
+                  </div>
+
+                  {/* KHOANG 3 (66% -> 100% DẢI KỆ): DÃY KHAY CUỐI KỆ */}
+                  <div className="relative w-full h-full overflow-hidden">
+                    <img
+                      src={bay3ImageUrl}
+                      alt={`${imageCaption} - Khoang cuối kệ`}
+                      draggable={false}
+                      className={`w-full h-full object-cover ${
+                        spectrum === "HUMID_MIST"
+                          ? "brightness-95 contrast-105"
+                          : spectrum === "UVC_INSPECT"
+                          ? "hue-rotate-15 contrast-110 brightness-90"
+                          : "brightness-100"
+                      }`}
+                    />
+                    <div className="absolute top-12 right-4 px-2.5 py-1 rounded-lg bg-black/65 backdrop-blur-xs text-[10px] font-bold text-emerald-300 border border-white/15 pointer-events-none">
+                      KHOANG CUỐI KỆ {rackPad} (66% – 100%)
+                    </div>
+                  </div>
+
+                  {/* Khung Nhận Diện AI Vision Neo Cố Định Theo Tọa Độ Vật Lý Của Khay Đang Chọn Trên Dải Kệ */}
+                  {showAiBoxes && isOccupied && (
+                    <>
+                      <div
+                        className="absolute w-[14%] h-[36%] -translate-x-1/2 -translate-y-1/2 border-2 border-emerald-400/90 rounded-2xl bg-emerald-500/10 pointer-events-none shadow-lg"
+                        style={{
+                          left: `${selectedTrayPhysicalX}%`,
+                          top: `${Math.min(72, Math.max(28, selectedTrayPhysicalY + 12))}%`,
+                        }}
+                      >
+                        <div className="absolute -top-6 left-0 px-2 py-0.5 rounded-md bg-emerald-700/95 text-white text-[10px] font-bold whitespace-nowrap tabular-nums shadow-xs">
+                          Quả Thể ({shortCode}) • ĐK: {62 + seed}mm • Đạt 98.6%
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {/* CÁC ĐIỂM NEO KHAY THỰC TẾ DỌC SUỐT CHIỀU DÀI 3 KHOANG KỆ (TỪ ĐẦU KỆ #001 TỚI KỊCH CUỐI KỆ #010) */}
+                  {traysOnCurrentRack.map((t, idx) => {
+                    const total = traysOnCurrentRack.length;
+                    const posXPct = total > 1 ? 7 + (idx / (total - 1)) * 84 : 50;
+                    const posYPct = 20 + (((t.shelfLevel || 1) - 1) % 5) * 13;
+                    const isCurrent = t.trayId === tray.trayId;
+                    const sCode = formatShortCode(t);
+                    return (
+                      <button
+                        key={t.trayId}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectTray(t);
+                        }}
+                        style={{
+                          left: `${posXPct}%`,
+                          top: `${posYPct}%`,
+                        }}
+                        className={`absolute -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded-xl text-[11px] font-bold tabular-nums transition shadow-lg flex items-center gap-1.5 cursor-pointer ${
+                          isCurrent
+                            ? "bg-emerald-700 text-white border-2 border-emerald-300 scale-110 z-20 ring-4 ring-emerald-500/30"
+                            : "bg-black/75 hover:bg-emerald-900/90 text-white/90 border border-white/30 z-10"
                         }`}
-                      />
-                      <span>{sCode} • T{t.shelfLevel}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                        title={`Nhấp để xem Khay ${t.trayCode} (Kệ ${t.rackNumber} • Tầng ${t.shelfLevel})`}
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            t.status === "OCCUPIED"
+                              ? "bg-emerald-400 animate-pulse"
+                              : t.status === "MAINTENANCE"
+                              ? "bg-amber-400"
+                              : "bg-stone-300"
+                          }`}
+                        />
+                        <span>{sCode} • T{t.shelfLevel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Lớp phủ sương ẩm & tia laser quét AI */}
               {(isMistingLocal || spectrum === "HUMID_MIST") && (
@@ -990,7 +1031,9 @@ export default function VirtualTrayInspectorModal({
 
                 <div className="grid grid-cols-2 gap-2.5 text-xs tabular-nums">
                   <div className="p-3 rounded-xl bg-[#FAF6F0] dark:bg-[#322D28] border border-[#EAE0D3] dark:border-[#474039]">
-                    <span className="text-[11px] text-[#8C6D53] block">Nhiệt độ tâm phôi</span>
+                    <span className="text-[11px] text-[#8C6D53] block">
+                      {isOccupied ? "Nhiệt độ tâm phôi" : "Nhiệt độ khoang kệ"}
+                    </span>
                     <strong className="text-base font-extrabold text-[#24170E] dark:text-white mt-0.5 block">
                       {localTemp} °C
                     </strong>
@@ -1023,7 +1066,7 @@ export default function VirtualTrayInspectorModal({
                     Tiến Độ Chu Kỳ Sinh Trưởng
                   </span>
                   <span className="text-xs font-extrabold text-emerald-800 dark:text-emerald-400 tabular-nums">
-                    {isOccupied ? `Đạt ${growthProgress}% chu kỳ` : isMaintenance ? "Đang bảo dưỡng" : "Phôi mới 100%"}
+                    {isOccupied ? `Đạt ${growthProgress}% chu kỳ` : isMaintenance ? "0% • Đang bảo trì" : "0% • Khay trống (Chưa cấy phôi)"}
                   </span>
                 </div>
 
@@ -1032,17 +1075,15 @@ export default function VirtualTrayInspectorModal({
                     className={`h-full rounded-full transition-all duration-500 ${
                       isOccupied
                         ? "bg-gradient-to-r from-emerald-700 to-emerald-500"
-                        : isMaintenance
-                        ? "bg-gradient-to-r from-amber-700 to-[#C28E58]"
-                        : "bg-emerald-600"
+                        : "bg-stone-400"
                     }`}
-                    style={{ width: `${isOccupied ? growthProgress : 100}%` }}
+                    style={{ width: `${isOccupied ? growthProgress : 0}%` }}
                   />
                 </div>
 
                 <div className="grid grid-cols-5 gap-1 pt-1 text-center">
                   {GROWTH_STAGES.map((st) => {
-                    const done = isOccupied ? st.step <= 4 : st.step === 1;
+                    const done = isOccupied && st.step <= 4;
                     const current = isOccupied && st.step === 4;
                     return (
                       <div
@@ -1052,7 +1093,7 @@ export default function VirtualTrayInspectorModal({
                             ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/60 font-bold text-emerald-900 dark:text-emerald-300"
                             : done
                             ? "border-[#DECFC0] dark:border-[#474039] bg-[#FAF6F0] dark:bg-[#322D28] font-semibold text-[#4A3222] dark:text-[#DAC7B5]"
-                            : "border-dashed border-[#DECFC0] dark:border-[#474039] text-[#8C6D53] opacity-70"
+                            : "border-dashed border-[#DECFC0] dark:border-[#474039] text-[#8C6D53] opacity-60"
                         }`}
                       >
                         <div className="truncate">{st.label}</div>
@@ -1121,7 +1162,7 @@ export default function VirtualTrayInspectorModal({
                   </>
                 ) : (
                   <p className="text-[#735843] dark:text-[#BFA895] pt-1 leading-relaxed">
-                    Bịch phôi nấm vô trùng đã xếp lên kệ, sẵn sàng cấp phát tự động khi khách hàng ký hợp đồng thuê mới.
+                    Khoang kệ hiện đang trống hoàn toàn (Chưa có bịch phôi nấm). Chỉ khi khách hàng đăng ký thuê khay, hệ thống mới cấp phát phôi nấm và kích hoạt camera ghi hình quả thể.
                   </p>
                 )}
               </div>

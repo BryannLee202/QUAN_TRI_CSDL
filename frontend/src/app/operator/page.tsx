@@ -119,14 +119,14 @@ export default function OperatorPage() {
         if (Array.isArray(tList) && tList.length > 0) {
           const enrichedTrays: TrayCell[] = tList.map((t) => {
             let sp = t.speciesName;
-            if (!sp) {
+            if (!sp && t.status === "OCCUPIED") {
               if (t.roomId === 2) sp = "Nấm Hầu Thủ (Lion's Mane)";
               else if (t.roomId === 3) sp = "Đông Trùng Hạ Thảo";
               else sp = "Nấm Bào Ngư Xám Nhật";
             }
             return {
               ...t,
-              speciesName: sp,
+              speciesName: t.status === "OCCUPIED" ? sp : undefined,
             };
           });
           setTrays(enrichedTrays);
