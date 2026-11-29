@@ -140,10 +140,25 @@ const stepDefinitions = [
   {
     pattern: /gói tin được nạp vào Gateway qua endpoint "([^"]+)" với mã phòng là (\d+)/i,
     action: async (context, endpoint, roomId) => {
-      context.lastResponse = await sendApi('POST', endpoint, {
-        hexPayload: context.hexPayload,
-        roomId: Number(roomId),
-      });
+      if (!context.operatorToken) {
+        const authRes = await sendApi('POST', '/api/auth/login', {
+          email: 'operator1@mushroomcloud.test',
+          password: 'Password123@',
+        });
+        context.operatorToken = authRes.body?.data?.token || '';
+      }
+      context.lastResponse = await sendApi(
+        'POST',
+        endpoint,
+        {
+          hexPayload: context.hexPayload,
+          roomId: Number(roomId),
+        },
+        {
+          Authorization: `Bearer ${context.operatorToken}`,
+          Cookie: `token=${context.operatorToken}`,
+        }
+      );
     },
   },
   {

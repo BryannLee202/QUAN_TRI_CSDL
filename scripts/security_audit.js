@@ -24,6 +24,8 @@ const SUSPICIOUS_PATTERNS = [
 const SCAN_DIRS = [
   path.join(ROOT_DIR, "frontend", "src"),
   path.join(ROOT_DIR, "backend", "src"),
+  path.join(ROOT_DIR, "mobile", "src"),
+  path.join(ROOT_DIR, "mobile_app", "lib"),
 ];
 
 const IGNORE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".ico", ".svg", ".map", ".lock"];

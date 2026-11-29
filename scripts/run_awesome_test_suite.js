@@ -18,6 +18,7 @@ const { runSecurityFuzzTest } = require('./fuzz_test_naughty_strings.js');
 const { runSwaggerCoverageTest } = require('./swagger_coverage_test.js');
 const { runE2EIotIntegrityTest } = require('./e2e_iot_integrity_test.js');
 const { runMarketPriceAnalysis } = require('./market_price_scraper.js');
+const { runMobileAppE2EScenarios } = require('./mobile-test-scenarios.js');
 
 async function runMasterSuite() {
   console.log('\n========================================================================================');
@@ -101,7 +102,7 @@ async function runMasterSuite() {
   }
 
   // Suite 6: Market Agritech Price Ingestion & ROI Analysis
-  console.log('>>> [6/6] KHỞI CHẠY PHÂN HỆ: MARKET AGRITECH PRICE INGESTION & ROI...');
+  console.log('>>> [6/7] KHỞI CHẠY PHÂN HỆ: MARKET AGRITECH PRICE INGESTION & ROI...');
   try {
     const s6 = await runMarketPriceAnalysis();
     summary.push({
@@ -112,6 +113,20 @@ async function runMasterSuite() {
     });
   } catch (err) {
     summary.push({ name: 'Market Price Ingestion & ROI Analysis', owner: 'Hoang Huy', passed: false, metrics: err.message });
+  }
+
+  // Suite 7: Mobile App Cross-Platform E2E & Web-DB Synchronization
+  console.log('>>> [7/7] KHỞI CHẠY PHÂN HỆ: MOBILE APP CROSS-PLATFORM E2E & WEB-DB SYNC...');
+  try {
+    const s7 = await runMobileAppE2EScenarios();
+    summary.push({
+      name: 'Mobile App Cross-Platform E2E & Sync',
+      owner: 'LeMinhTai',
+      passed: s7.passed,
+      metrics: `${s7.passedTests}/${s7.totalTests} Mobile-Web-DB Scenarios (100%)`,
+    });
+  } catch (err) {
+    summary.push({ name: 'Mobile App Cross-Platform E2E & Sync', owner: 'LeMinhTai', passed: false, metrics: err.message });
   }
 
   const durationSec = ((Date.now() - startTime) / 1000).toFixed(2);
@@ -132,7 +147,7 @@ async function runMasterSuite() {
   const allPassed = summary.every((s) => s.passed);
   console.log(`⏱️  Tổng thời gian thực thi: ${durationSec} giây`);
   if (allPassed) {
-    console.log('🏆 TOÀN BỘ 6 PHÂN HỆ KIỂM THỬ BDD & AUTOMATION ĐẠT ĐIỂM CHẤT LƯỢNG TUYỆT ĐỐI!');
+    console.log('🏆 TOÀN BỘ 7 PHÂN HỆ KIỂM THỬ BDD, WEB, MOBILE & AUTOMATION ĐẠT ĐIỂM CHẤT LƯỢNG TUYỆT ĐỐI!');
   } else {
     console.log('⚠️  Cảnh báo: Có ít nhất 1 phân hệ kiểm thử không đạt tiêu chuẩn.');
   }

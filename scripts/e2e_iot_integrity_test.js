@@ -103,6 +103,10 @@ async function runE2EIotIntegrityTest() {
       port: PORT,
       path: '/api/iot/ingest',
       method: 'POST',
+      headers: {
+        Authorization: `Bearer ${operatorToken}`,
+        Cookie: `token=${operatorToken}`,
+      },
     },
     {
       hexPayload: sampleHex || '01030600FA03840320478B',

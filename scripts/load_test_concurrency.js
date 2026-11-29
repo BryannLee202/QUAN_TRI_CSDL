@@ -22,7 +22,7 @@ function request(options, data) {
       ...(options.headers || {}),
     };
 
-    const req = http.request({ ...options, headers }, (res) => {
+    const req = http.request({ ...options, headers, agent: false }, (res) => {
       let body = '';
       res.on('data', (chunk) => (body += chunk));
       res.on('end', () => {
@@ -32,6 +32,9 @@ function request(options, data) {
         } catch {
           resolve({ status: res.statusCode, body, durationMs });
         }
+      });
+      res.on('error', (err) => {
+        resolve({ status: 500, error: err.message, durationMs: Date.now() - startTime });
       });
     });
 
@@ -122,6 +125,23 @@ async function runConcurrencyStressTest() {
   console.log(`   -> Đặt thuê thành công: ${rentalSuccess} đơn`);
   console.log(`   -> Chặn tranh chấp an toàn / Rate limit: ${rentalConflict} requests`);
   console.log(`   -> Lỗi sập hệ thống (500 Internal Error): ${rentalFail} (Yêu cầu 0)`);
+
+  // Dọn dẹp các khay stress test để luôn đảm bảo còn đủ khay trống cho người dùng thực tế & các suite tiếp theo
+  try {
+    const { execSync } = require('child_process');
+    const fs = require('fs');
+    const path = require('path');
+    let dbServer = process.env.DB_SERVER || '.\\SQLEXPRESS01';
+    const envPath = path.resolve(__dirname, '../backend/.env');
+    if (fs.existsSync(envPath)) {
+      const m = fs.readFileSync(envPath, 'utf8').match(/^DB_SERVER=(.+)$/m);
+      if (m) dbServer = m[1].trim();
+    }
+    execSync(
+      `sqlcmd -S "${dbServer}" -d SmartMushroomDB -E -C -I -Q "UPDATE dbo.CultivationTrays SET Status = 'AVAILABLE', CurrentOrderID = NULL WHERE TrayID > 6 AND Status = 'OCCUPIED';"`,
+      { stdio: 'ignore' }
+    );
+  } catch {}
 
   const passed = rentalFail === 0 && readSuccess >= 20;
   console.log('\n------------------------------------------------------------------------');
