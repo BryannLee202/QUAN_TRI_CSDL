@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   getManagedUsersApi,
   createManagedUserApi,
@@ -17,6 +18,7 @@ interface UserManagementModalProps {
 }
 
 export default function UserManagementModal({ isOpen, onClose }: UserManagementModalProps) {
+  const { user: currentUser } = useAuth();
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -346,17 +348,24 @@ export default function UserManagementModal({ isOpen, onClose }: UserManagementM
                 </thead>
                 <tbody className="divide-y divide-[#D9C8B5]/50 dark:divide-[#4A3222]/50 font-medium">
                   {filteredUsers.map((u) => {
-                    const isSelfAdmin = u.userId === 1; // Tài khoản Root Admin
-                    return (
-                      <tr
-                        key={u.userId}
-                        className="hover:bg-[#FAF5EE]/60 dark:hover:bg-[#24160E]/60 transition-colors"
-                      >
-                        <td className="p-3.5 font-bold text-slate-400">#{u.userId}</td>
-                        <td className="p-3.5">
-                          <div className="font-extrabold text-[#382314] dark:text-[#F3EAD8] text-sm">
-                            {u.fullName}
-                          </div>
+                  const isCurrentAccount =
+    u.userId === 1 ||
+    (currentUser && (Number(currentUser.id) === u.userId || currentUser.email === u.email));
+  return (
+    <tr
+      key={u.userId}
+      className="hover:bg-[#FAF5EE]/60 dark:hover:bg-[#24160E]/60 transition-colors"
+    >
+      <td className="p-3.5 font-bold text-slate-400">#{u.userId}</td>
+      <td className="p-3.5">
+        <div className="font-extrabold text-[#382314] dark:text-[#F3EAD8] text-sm flex items-center gap-2">
+          <span>{u.fullName}</span>
+          {isCurrentAccount && (
+            <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+              Bạn (Đang đăng nhập)
+            </span>
+          )}
+        </div>
                           <div className="text-slate-500 dark:text-slate-400 text-[11px] font-mono">
                             {u.email}
                           </div>
@@ -371,7 +380,7 @@ export default function UserManagementModal({ isOpen, onClose }: UserManagementM
                         </td>
                         <td className="p-3.5">
                           <select
-                            disabled={isSelfAdmin || processingId === u.userId}
+                            disabled={isCurrentAccount || processingId === u.userId}
                             value={u.roleId}
                             onChange={(e) => handleChangeRole(u, Number(e.target.value))}
                             className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
@@ -380,7 +389,7 @@ export default function UserManagementModal({ isOpen, onClose }: UserManagementM
                                 : u.roleName === "Operator"
                                 ? "bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/50 dark:text-indigo-300"
                                 : "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-300"
-                            } ${isSelfAdmin ? "opacity-70 cursor-not-allowed" : ""}`}
+                            } ${isCurrentAccount ? "opacity-70 cursor-not-allowed" : ""}`}
                           >
                             <option value={1}>Admin (Quản trị)</option>
                             <option value={2}>Operator (Kỹ thuật)</option>
@@ -390,13 +399,13 @@ export default function UserManagementModal({ isOpen, onClose }: UserManagementM
                         <td className="p-3.5">
                           <button
                             type="button"
-                            disabled={isSelfAdmin || processingId === u.userId}
+                            disabled={isCurrentAccount || processingId === u.userId}
                             onClick={() => handleToggleStatus(u)}
                             className={`px-3 py-1 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                               u.isActive
                                 ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 hover:bg-emerald-200"
                                 : "bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 hover:bg-rose-200"
-                            } ${isSelfAdmin ? "opacity-70 cursor-not-allowed" : ""}`}
+                            } ${isCurrentAccount ? "opacity-70 cursor-not-allowed" : ""}`}
                             title={u.isActive ? "Nhấn để vô hiệu hóa" : "Nhấn để kích hoạt"}
                           >
                             <span className={`w-2 h-2 rounded-full ${u.isActive ? "bg-emerald-500 animate-pulse" : "bg-rose-500"}`}></span>
