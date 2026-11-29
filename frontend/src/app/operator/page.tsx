@@ -95,7 +95,8 @@ export default function OperatorPage() {
             if (!sp) {
               if (code.includes("02")) sp = "Nấm Hầu Thủ";
               else if (code.includes("03")) sp = "Đông Trùng Hạ Thảo";
-              else sp = "Nấm Bào Ngư Xám Nhật";
+              else if (code.includes("01")) sp = "Nấm Bào Ngư Xám Nhật";
+              else sp = r.roomName || "Nấm Chuyên Canh";
             }
             return {
               ...r,
@@ -141,7 +142,7 @@ export default function OperatorPage() {
     } catch (err) {
       console.warn("Lỗi tải dữ liệu CSDL, dùng fallback mock:", err);
     }
-  }, []);
+  }, [isAuthenticated, isStaff]);
 
   useEffect(() => {
     fetchOperatorSnapshot(true);
