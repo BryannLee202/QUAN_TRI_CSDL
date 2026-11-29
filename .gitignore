@@ -65,3 +65,4 @@ tai_lieu_bao_cao_mon_hoc/
 # Temporary testing & screenshots
 test_shot.*
 *.tmp
+~$*
