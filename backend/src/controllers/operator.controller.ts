@@ -298,27 +298,60 @@ export const updateRoom = async (req: Request, res: Response): Promise<void> => 
       });
       return;
     }
-if (maxTrays != null) {
-   const parsedMax = Number(maxTrays);
-   if (isNaN(parsedMax) || parsedMax < 1 || parsedMax > 200) {
-     res.status(400).json({ success: false, message: "Công suất tối đa (MaxTrays) phải nằm trong khoảng từ 1 đến 200 khay." });
-     return;
-   }
+    if (maxTrays != null) {
+      const parsedMax = Number(maxTrays);
+      if (isNaN(parsedMax) || parsedMax < 1 || parsedMax > 200) {
+        res.status(400).json({ success: false, message: "Công suất tối đa (MaxTrays) phải nằm trong khoảng từ 1 đến 200 khay." });
+        return;
+      }
 
-   const trayCountRes = await pool
-     .request()
-     .input("RoomID", sql.Int, roomId)
-     .query(`SELECT COUNT(TrayID) AS currentTrays FROM dbo.CultivationTrays WHERE RoomID = @RoomID`);
+      const trayCountRes = await pool
+        .request()
+        .input("RoomID", sql.Int, roomId)
+        .query(`SELECT COUNT(TrayID) AS currentTrays FROM dbo.CultivationTrays WHERE RoomID = @RoomID`);
 
-   const currentTrays = trayCountRes.recordset[0]?.currentTrays || 0;
-   if (parsedMax < currentTrays) {
-     res.status(400).json({
-       success: false,
-       message: `Không thể giảm công suất tối đa xuống ${parsedMax} khay vì buồng hiện đang có ${currentTrays} khay vật lý.`,
-     });
-     return;
-   }
- }
+      const currentTrays = trayCountRes.recordset[0]?.currentTrays || 0;
+      if (parsedMax < currentTrays) {
+        res.status(400).json({
+          success: false,
+          message: `Không thể giảm công suất tối đa xuống ${parsedMax} khay vì buồng hiện đang có ${currentTrays} khay vật lý.`,
+        });
+        return;
+      }
+    }
+
+    // Đối chiếu chéo ngưỡng nhiệt độ và độ ẩm hiện tại trong CSDL nếu người dùng chỉ cập nhật 1 đầu ngưỡng
+    const currentRoomRes = await pool
+      .request()
+      .input("RoomID", sql.Int, roomId)
+      .query(`SELECT TempMin, TempMax, HumidityMin, HumidityMax FROM dbo.Rooms WHERE RoomID = @RoomID AND IsActive = 1`);
+
+    if (currentRoomRes.recordset.length === 0) {
+      res.status(404).json({ success: false, message: `Không tìm thấy buồng nuôi #${roomId}.` });
+      return;
+    }
+
+    const existingRoom = currentRoomRes.recordset[0];
+    const finalTempMin = tMin != null ? tMin : Number(existingRoom.TempMin);
+    const finalTempMax = tMax != null ? tMax : Number(existingRoom.TempMax);
+    const finalHumMin = hMin != null ? hMin : Number(existingRoom.HumidityMin);
+    const finalHumMax = hMax != null ? hMax : Number(existingRoom.HumidityMax);
+
+    if (finalTempMin < 0 || finalTempMax > 50 || finalTempMin >= finalTempMax) {
+      res.status(400).json({
+        success: false,
+        message: `Ngưỡng nhiệt độ sau cập nhật không hợp lệ (${finalTempMin}°C – ${finalTempMax}°C): Yêu cầu 0 <= TempMin < TempMax <= 50°C.`,
+      });
+      return;
+    }
+
+    if (finalHumMin < 0 || finalHumMax > 100 || finalHumMin >= finalHumMax) {
+      res.status(400).json({
+        success: false,
+        message: `Ngưỡng độ ẩm sau cập nhật không hợp lệ (${finalHumMin}% – ${finalHumMax}%): Yêu cầu 0 <= HumidityMin < HumidityMax <= 100%.`,
+      });
+      return;
+    }
     const updateRes = await pool
       .request()
       .input("RoomID", sql.Int, roomId)
