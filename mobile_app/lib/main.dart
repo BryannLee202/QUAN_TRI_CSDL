@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
-import 'core/responsive/screen_metrics.dart';
 import 'core/theme/customer_theme.dart';
+import 'models/mushroom_tray_model.dart';
+import 'screens/customer_alerts_screen.dart';
+import 'screens/customer_home_screen.dart';
+import 'screens/tray_detail_screen.dart';
 
 void main() {
   runApp(const MushroomCustomerApp());
@@ -15,47 +18,64 @@ class MushroomCustomerApp extends StatelessWidget {
       title: 'Smart Mushroom - Khách hàng',
       debugShowCheckedModeBanner: false,
       theme: CustomerTheme.lightTheme,
-      home: const _ResponsiveBootstrapPreview(),
+      home: const CustomerRootShell(),
     );
   }
 }
 
-class _ResponsiveBootstrapPreview extends StatelessWidget {
-  const _ResponsiveBootstrapPreview();
+class CustomerRootShell extends StatefulWidget {
+  const CustomerRootShell({super.key});
+
+  @override
+  State<CustomerRootShell> createState() => _CustomerRootShellState();
+}
+
+class _CustomerRootShellState extends State<CustomerRootShell> {
+  int _homeVersion = 0;
+
+  void _openTrayDetail(BuildContext context, MushroomTrayRental tray) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TrayDetailScreen(
+          tray: tray,
+          onRequestHarvest: () {
+            setState(() => _homeVersion++);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Đã gửi yêu cầu thu hoạch cho khay ${tray.trayCode}.'),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _openAlerts(
+    BuildContext context,
+    List<CustomerAlertItem> alerts,
+    VoidCallback onMarkAllRead,
+  ) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CustomerAlertsScreen(
+          initialAlerts: alerts,
+          onMarkAllRead: () {
+            onMarkAllRead();
+            setState(() => _homeVersion++);
+          },
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final m = ScreenMetrics.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Khởi tạo App Khách hàng')),
-      body: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.all(m.horizontalPadding),
-          child: Card(
-            child: Padding(
-              padding: EdgeInsets.all(m.itemSpacing + 4),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Thông số tỉ lệ màn hình hiện tại',
-                    style: TextStyle(
-                      fontSize: m.fontSize(18),
-                      fontWeight: FontWeight.bold,
-                      color: CustomerColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text('Kích thước: ${m.width.toStringAsFixed(0)} x ${m.height.toStringAsFixed(0)} dp'),
-                  Text('Tỉ lệ khung hình: ${m.aspectRatio.toStringAsFixed(2)}'),
-                  Text('Nhóm thiết bị: ${m.sizeClass.name}'),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+    return CustomerHomeScreen(
+      key: ValueKey(_homeVersion),
+      onOpenTrayDetail: (tray) => _openTrayDetail(context, tray),
+      onOpenAlerts: (alerts, onMarkAllRead) =>
+          _openAlerts(context, alerts, onMarkAllRead),
     );
   }
 }
