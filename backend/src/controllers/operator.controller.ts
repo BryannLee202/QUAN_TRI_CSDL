@@ -315,7 +315,38 @@ export const updateRoom = async (req: Request, res: Response): Promise<void> => 
       });
       return;
     }
+// Đối chiếu chéo ngưỡng nhiệt độ và độ ẩm hiện tại trong CSDL nếu người dùng chỉ cập nhật 1 đầu ngưỡng
+ const currentRoomRes = await pool
+   .request()
+   .input("RoomID", sql.Int, roomId)
+   .query(`SELECT TempMin, TempMax, HumidityMin, HumidityMax FROM dbo.Rooms WHERE RoomID = @RoomID AND IsActive = 1`);
 
+ if (currentRoomRes.recordset.length === 0) {
+   res.status(404).json({ success: false, message: `Không tìm thấy buồng nuôi #${roomId}.` });
+   return;
+ }
+
+ const existingRoom = currentRoomRes.recordset[0];
+ const finalTempMin = tMin != null ? tMin : Number(existingRoom.TempMin);
+ const finalTempMax = tMax != null ? tMax : Number(existingRoom.TempMax);
+ const finalHumMin = hMin != null ? hMin : Number(existingRoom.HumidityMin);
+ const finalHumMax = hMax != null ? hMax : Number(existingRoom.HumidityMax);
+
+ if (finalTempMin < 0 || finalTempMax > 50 || finalTempMin >= finalTempMax) {
+   res.status(400).json({
+     success: false,
+     message: `Ngưỡng nhiệt độ sau cập nhật không hợp lệ (${finalTempMin}°C – ${finalTempMax}°C): Yêu cầu 0 <= TempMin < TempMax <= 50°C.`,
+   });
+   return;
+ }
+
+ if (finalHumMin < 0 || finalHumMax > 100 || finalHumMin >= finalHumMax) {
+   res.status(400).json({
+     success: false,
+     message: `Ngưỡng độ ẩm sau cập nhật không hợp lệ (${finalHumMin}% – ${finalHumMax}%): Yêu cầu 0 <= HumidityMin < HumidityMax <= 100%.`,
+   });
+   return;
+ }
     const updateRes = await pool
       .request()
       .input("RoomID", sql.Int, roomId)
