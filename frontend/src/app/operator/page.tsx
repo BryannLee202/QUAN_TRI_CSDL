@@ -90,18 +90,19 @@ export default function OperatorPage() {
         const rList = Array.isArray(roomsRes.value) ? roomsRes.value : roomsRes.value?.data;
         if (Array.isArray(rList) && rList.length > 0) {
           const enrichedRooms: RoomOption[] = rList.map((r) => {
-            const code = (r.roomCode || "").toUpperCase();
-            let sp = r.speciesName;
-            if (!sp) {
-              if (code.includes("02")) sp = "Nấm Hầu Thủ";
-              else if (code.includes("03")) sp = "Đông Trùng Hạ Thảo";
-              else sp = "Nấm Bào Ngư Xám Nhật";
-            }
-            return {
-              ...r,
-              speciesName: sp,
-            };
-          });
+          const code = (r.roomCode || "").toUpperCase();
+          let sp = r.speciesName;
+        if (!sp) {
+          if (code.includes("02")) sp = "Nấm Hầu Thủ";
+          else if (code.includes("03")) sp = "Đông Trùng Hạ Thảo";
+          else if (code.includes("01")) sp = "Nấm Bào Ngư Xám Nhật";
+          else sp = r.roomName || "Nấm Chuyên Canh";
+   }
+   return {
+     ...r,
+     speciesName: sp,
+   };
+ });
           setRooms(enrichedRooms);
           if (isFirstLoad) {
             const urlParam = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("room") : null;
@@ -141,7 +142,7 @@ export default function OperatorPage() {
     } catch (err) {
       console.warn("Lỗi tải dữ liệu CSDL, dùng fallback mock:", err);
     }
-  }, []);
+  }, [isAuthenticated, isStaff]);
 
   useEffect(() => {
     fetchOperatorSnapshot(true);
