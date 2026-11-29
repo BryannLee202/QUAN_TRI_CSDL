@@ -37,7 +37,16 @@ export default function OperatorPage() {
   const [rooms, setRooms] = useState<RoomOption[]>(MOCK_ROOMS);
   const [roomId, setRoomId] = useState<number>(MOCK_ROOMS[0].roomId);
   const [alerts, setAlerts] = useState<AlertItem[]>(MOCK_ALERTS);
-  const [devices, setDevices] = useState<Record<string, DeviceState>>(MOCK_DEVICES);
+  const [devices, setDevices] = useState<Record<string, DeviceState>>(() => {
+  if (typeof window !== "undefined") {
+    try {
+      const saved = localStorage.getItem("mushroom_operator_devices");
+      if (saved) return { ...MOCK_DEVICES, ...JSON.parse(saved) };
+    } catch {}
+  }
+  return MOCK_DEVICES;
+});
+
   const [trays, setTrays] = useState<TrayCell[]>(MOCK_TRAYS);
   const [statusFilter, setStatusFilter] = useState<"ALL" | TrayUiStatus>("ALL");
 
@@ -255,10 +264,22 @@ export default function OperatorPage() {
         return;
       }
 
-      setDevices((prev) => ({
-        ...prev,
-        [`${roomId}:${deviceType}`]: { on: next, actionState: next ? "ON" : "OFF", triggeredBy: user?.fullName || "OPERATOR" },
-      }));
+     setDevices((prev) => {
+  const updated = {
+    ...prev,
+    [`${roomId}:${deviceType}`]: {
+      on: next,
+      actionState: next ? "ON" : "OFF",
+      triggeredBy: user?.fullName || "OPERATOR",
+    },
+  };
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem("mushroom_operator_devices", JSON.stringify(updated));
+    } catch {}
+  }
+  return updated;
+});
 
       try {
         await toggleOperatorDeviceApi({
