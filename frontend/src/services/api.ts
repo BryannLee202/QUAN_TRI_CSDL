@@ -421,15 +421,22 @@ export async function createOperatorTraysApi(params: {
 // Authentication & RBAC APIs
 // -------------------------------------------------------------
 export async function loginApi(params: { email: string; password: string }) {
-  const res = await fetch(`${API_BASE}/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify(params),
-  });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.message || "Đăng nhập thất bại");
-  return json;
+  try {
+    const res = await fetch(`${API_BASE}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(params),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || "Đăng nhập thất bại");
+    return json;
+  } catch (err: any) {
+    if (err.name === "TypeError" || err.message?.includes("fetch")) {
+      throw new Error("Không thể kết nối đến máy chủ Backend (Port 5000). Vui lòng kiểm tra xem Backend đã được khởi động chưa!");
+    }
+    throw err;
+  }
 }
 
 export async function registerApi(params: {
@@ -439,15 +446,22 @@ export async function registerApi(params: {
   phoneNumber?: string;
   address?: string;
 }) {
-  const res = await fetch(`${API_BASE}/auth/register`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "include",
-    body: JSON.stringify(params),
-  });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.message || "Đăng ký thất bại");
-  return json;
+  try {
+    const res = await fetch(`${API_BASE}/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(params),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || "Đăng ký thất bại");
+    return json;
+  } catch (err: any) {
+    if (err.name === "TypeError" || err.message?.includes("fetch")) {
+      throw new Error("Không thể kết nối đến máy chủ Backend (Port 5000). Vui lòng kiểm tra xem Backend đã được khởi động chưa!");
+    }
+    throw err;
+  }
 }
 
 export async function logoutApi() {

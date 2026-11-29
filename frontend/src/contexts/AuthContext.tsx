@@ -111,25 +111,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = async (email: string, password: string) => {
-    const res = await loginApi({ email, password });
-    if (res.success && res.data) {
-      const u: User = {
-        id: res.data.user.id,
-        fullName: res.data.user.fullName,
-        email: res.data.user.email,
-        role: res.data.user.role,
-        phoneNumber: res.data.user.phoneNumber,
-        createdAt: res.data.user.createdAt,
-      } as any;
+    try {
+      const res = await loginApi({ email, password });
+      if (res.success && res.data) {
+        const u: User = {
+          id: res.data.user.id,
+          fullName: res.data.user.fullName,
+          email: res.data.user.email,
+          role: res.data.user.role,
+          phoneNumber: res.data.user.phoneNumber,
+          createdAt: res.data.user.createdAt,
+        } as any;
 
-      setUser(u);
-      setToken(res.data.token);
-      sessionStorage.setItem("mc_token", res.data.token);
-      sessionStorage.setItem("mc_user", JSON.stringify(u));
-      setIsAuthModalOpen(false);
-      return { success: true, message: res.message, user: u };
+        setUser(u);
+        setToken(res.data.token);
+        sessionStorage.setItem("mc_token", res.data.token);
+        sessionStorage.setItem("mc_user", JSON.stringify(u));
+        setIsAuthModalOpen(false);
+        return { success: true, message: res.message, user: u };
+      }
+      return { success: false, message: res.message || "Đăng nhập thất bại" };
+    } catch (err: any) {
+      return { success: false, message: err.message || "Không thể kết nối đến máy chủ Backend (Port 5000)." };
     }
-    return { success: false, message: res.message || "Đăng nhập thất bại" };
   };
 
   const register = async (params: {
@@ -139,24 +143,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     phoneNumber?: string;
     address?: string;
   }) => {
-    const res = await registerApi(params);
-    if (res.success && res.data) {
-      const u: User = {
-        id: res.data.user.id,
-        fullName: res.data.user.fullName,
-        email: res.data.user.email,
-        role: res.data.user.role,
-        phoneNumber: res.data.user.phoneNumber,
-      };
+    try {
+      const res = await registerApi(params);
+      if (res.success && res.data) {
+        const u: User = {
+          id: res.data.user.id,
+          fullName: res.data.user.fullName,
+          email: res.data.user.email,
+          role: res.data.user.role,
+          phoneNumber: res.data.user.phoneNumber,
+        };
 
-      setUser(u);
-      setToken(res.data.token);
-      sessionStorage.setItem("mc_token", res.data.token);
-      sessionStorage.setItem("mc_user", JSON.stringify(u));
-      setIsAuthModalOpen(false);
-      return { success: true, message: res.message, user: u };
+        setUser(u);
+        setToken(res.data.token);
+        sessionStorage.setItem("mc_token", res.data.token);
+        sessionStorage.setItem("mc_user", JSON.stringify(u));
+        setIsAuthModalOpen(false);
+        return { success: true, message: res.message, user: u };
+      }
+      return { success: false, message: res.message || "Đăng ký thất bại" };
+    } catch (err: any) {
+      return { success: false, message: err.message || "Không thể kết nối đến máy chủ Backend (Port 5000)." };
     }
-    return { success: false, message: res.message || "Đăng ký thất bại" };
   };
 
   const loginWithGoogle = async (params: {

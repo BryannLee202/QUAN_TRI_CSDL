@@ -60,7 +60,10 @@ export default function AuthModal() {
         }
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "Đã xảy ra lỗi");
+      const msg = err?.message?.includes("fetch")
+        ? "Không thể kết nối đến máy chủ Backend (Port 5000). Vui lòng kiểm tra xem Backend đã được khởi động chưa!"
+        : (err.message || "Đã xảy ra lỗi");
+      setErrorMsg(msg);
     } finally {
       setIsLoading(false);
     }

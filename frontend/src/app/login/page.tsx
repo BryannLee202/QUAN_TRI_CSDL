@@ -56,7 +56,10 @@ export default function LoginPage() {
         setErrorMsg(res.message || "Tài khoản hoặc mật khẩu không chính xác.");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "Lỗi kết nối máy chủ. Vui lòng thử lại sau.");
+      const msg = err?.message?.includes("fetch")
+        ? "Không thể kết nối đến máy chủ Backend (Port 5000). Vui lòng kiểm tra xem Backend đã được khởi động chưa!"
+        : (err.message || "Lỗi kết nối máy chủ. Vui lòng thử lại sau.");
+      setErrorMsg(msg);
     } finally {
       setIsLoading(false);
     }
@@ -83,7 +86,10 @@ export default function LoginPage() {
         setErrorMsg(res.message || "Tài khoản hoặc mật khẩu không chính xác.");
       }
     } catch (err: any) {
-      setErrorMsg(err.message || "Lỗi kết nối máy chủ. Vui lòng thử lại sau.");
+      const msg = err?.message?.includes("fetch")
+        ? "Không thể kết nối đến máy chủ Backend (Port 5000). Vui lòng kiểm tra xem Backend đã được khởi động chưa!"
+        : (err.message || "Lỗi kết nối máy chủ. Vui lòng thử lại sau.");
+      setErrorMsg(msg);
     } finally {
       setIsLoading(false);
     }
