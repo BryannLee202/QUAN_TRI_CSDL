@@ -945,7 +945,7 @@ export const updateUserStatus = async (req: Request, res: Response): Promise<voi
 };
 
 // 9. PUT /api/operator/users/:userId/role - Thay đổi vai trò người dùng (Role Assignment)
-const updateUserRole = async (req: Request, res: Response): Promise<void> => {
+export const updateUserRole = async (req: Request, res: Response): Promise<void> => {
   try {
     const { userId } = req.params;
     const { roleId } = req.body;
@@ -1028,7 +1028,12 @@ export const createManagedUser = async (req: Request, res: Response): Promise<vo
       res.status(400).json({ success: false, message: "Họ tên và email là bắt buộc." });
       return;
     }
-
+    const cleanEmail = String(email).trim().toLowerCase();
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(cleanEmail)) {
+    res.status(400).json({ success: false, message: "Định dạng email không hợp lệ." });
+    return;
+  }
     const validRoleId = [1, 2, 3].includes(Number(roleId)) ? Number(roleId) : 3;
     const rawPassword = password && String(password).trim().length >= 6 ? String(password).trim() : "Password123@";
     const passwordHash = await bcrypt.hash(rawPassword, 10);
@@ -1064,7 +1069,17 @@ export const createManagedUser = async (req: Request, res: Response): Promise<vo
       res.status(409).json({ success: false, message: "Email này đã tồn tại trong hệ thống." });
       return;
     }
+    if (phoneNumber && String(phoneNumber).trim()) {
+    const checkPhone = await pool
+      .request()
+      .input("PhoneNumber", sql.VarChar(20), String(phoneNumber).trim())
+      .query("SELECT UserID FROM dbo.Users WHERE PhoneNumber = @PhoneNumber");
 
+    if (checkPhone.recordset.length > 0) {
+      res.status(409).json({ success: false, message: "Số điện thoại này đã được đăng ký cho tài khoản khác." });
+      return;
+    }
+  }
     const insertRes = await pool
       .request()
       .input("RoleID", sql.Int, validRoleId)
@@ -1131,7 +1146,18 @@ export const updateManagedUser = async (req: Request, res: Response): Promise<vo
         return;
       }
     }
+    if (phoneNumber && String(phoneNumber).trim()) {
+      const checkPhone = await pool
+        .request()
+        .input("PhoneNumber", sql.VarChar(20), String(phoneNumber).trim())
+        .input("UserID", sql.Int, Number(userId))
+        .query("SELECT UserID FROM dbo.Users WHERE PhoneNumber = @PhoneNumber AND UserID != @UserID");
 
+      if (checkPhone.recordset.length > 0) {
+        res.status(409).json({ success: false, message: "Số điện thoại này đã được sử dụng bởi tài khoản khác." });
+        return;
+      }
+    }
     await pool
       .request()
       .input("UserID", sql.Int, Number(userId))
