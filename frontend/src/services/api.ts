@@ -536,7 +536,7 @@ export async function decodeIotHexApi(hexPayload: string) {
 export async function ingestIotHexApi(hexPayload: string, roomId: number = 1) {
   const res = await fetch(`${API_BASE}/iot/ingest`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: getAuthHeaders(),
     body: JSON.stringify({ hexPayload, roomId }),
   });
   const json = await res.json();
