@@ -910,7 +910,13 @@ export const updateUserStatus = async (req: Request, res: Response): Promise<voi
     const { userId } = req.params;
     const { isActive } = req.body;
     const pool = getPool();
-
+    if (Number(userId) === 1) {
+   res.status(403).json({
+     success: false,
+     message: "Không thể vô hiệu hóa tài khoản Quản trị viên gốc của hệ thống.",
+   });
+   return;
+ }
     if (!pool) {
       res.json({ success: true, message: "Cập nhật trạng thái người dùng thành công (demo offline)!" });
       return;
@@ -939,7 +945,7 @@ export const updateUserStatus = async (req: Request, res: Response): Promise<voi
 };
 
 // 9. PUT /api/operator/users/:userId/role - Thay đổi vai trò người dùng (Role Assignment)
-export const updateUserRole = async (req: Request, res: Response): Promise<void> => {
+const updateUserRole = async (req: Request, res: Response): Promise<void> => {
   try {
     const { userId } = req.params;
     const { roleId } = req.body;
@@ -949,7 +955,13 @@ export const updateUserRole = async (req: Request, res: Response): Promise<void>
       res.json({ success: true, message: "Cập nhật vai trò người dùng thành công (demo offline)!" });
       return;
     }
-
+    if (Number(userId) === 1 && Number(roleId) !== 1) {
+   res.status(403).json({
+     success: false,
+     message: "Không thể hạ quyền tài khoản Quản trị viên gốc của hệ thống.",
+   });
+   return;
+ }
     await pool
       .request()
       .input("UserID", sql.Int, Number(userId))
