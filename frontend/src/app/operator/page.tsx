@@ -677,7 +677,32 @@ export default function OperatorPage() {
           <IotHexInspector
             currentRoomId={roomId}
             onIngestSuccess={(data) => {
-              setActionNotice(`Bản tin cảm biến #${data.dataId} đã nạp thành công vào CSDL!`);
+              if (data?.deviceStates) {
+                setDevices((prev) => {
+                  const next = { ...prev };
+                  Object.entries(data.deviceStates).forEach(([devType, st]: [string, any]) => {
+                    next[`${roomId}:${devType}`] = {
+                      on: isDeviceOn(st.actionState),
+                      actionState: st.actionState,
+                      triggeredBy: st.triggeredBy,
+                    };
+                  });
+                  if (typeof window !== "undefined") {
+                    try {
+                      localStorage.setItem("mushroom_operator_devices", JSON.stringify(next));
+                    } catch {}
+                  }
+                  return next;
+                });
+              }
+              if (Array.isArray(data?.alerts)) {
+                setAlerts(data.alerts);
+              } else {
+                fetchOperatorSnapshot(false);
+              }
+              setActionNotice(
+                `Bản tin #${data.dataId} (${data.temperature}°C, ${data.humidity}%, ${data.co2}ppm) đã nạp & kích hoạt Trigger T-SQL!`
+              );
               setTimeout(() => setActionNotice(null), 3500);
             }}
           />

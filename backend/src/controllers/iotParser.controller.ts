@@ -66,7 +66,176 @@ export const ingestHexPayload = async (req: Request, res: Response): Promise<voi
 
     const dataId = result.output.DataID;
 
-    // 2. Phát broadcast realtime telemetry cho Cổng Khách Hàng và Operator Hub
+    // 2. Đồng bộ tự động Rơ-le Máy phun sương (MISTING_SYSTEM) theo ngưỡng độ ẩm của buồng nuôi
+    //    (Kết hợp cùng Trigger trg_AutoEnvironmentAlert đã tự động điều khiển EXHAUST_FAN và SensorAlerts)
+    const roomThresholdsRes = await pool
+      .request()
+      .input("RoomID", sql.Int, targetRoomId)
+      .query(`
+        SELECT RoomCode, TempMin, TempMax, HumidityMin, HumidityMax, CO2Max
+        FROM dbo.Rooms
+        WHERE RoomID = @RoomID
+      `);
+    const roomCfg = roomThresholdsRes.recordset[0] || {
+      RoomCode: "RM01",
+      TempMin: 20,
+      TempMax: 28,
+      HumidityMin: 80,
+      HumidityMax: 95,
+      CO2Max: 1000,
+    };
+
+    // Lấy trạng thái hiện tại của EXHAUST_FAN và MISTING_SYSTEM trong DeviceActionLogs
+    const lastFanRes = await pool
+      .request()
+      .input("RoomID", sql.Int, targetRoomId)
+      .query(`
+        SELECT TOP 1 ActionState, TriggeredBy
+        FROM dbo.DeviceActionLogs
+        WHERE RoomID = @RoomID AND DeviceType = 'EXHAUST_FAN'
+        ORDER BY ActionID DESC
+      `);
+    const lastFanState = lastFanRes.recordset[0]?.ActionState || "OFF";
+    const lastFanTrigger = lastFanRes.recordset[0]?.TriggeredBy || "";
+
+    if (
+      (parsed.co2 > Number(roomCfg.CO2Max) || parsed.temperature > Number(roomCfg.TempMax)) &&
+      (lastFanState !== "ON" || lastFanTrigger !== "T_SQL_TRIGGER_AUTO")
+    ) {
+      await pool
+        .request()
+        .input("RoomID", sql.Int, targetRoomId)
+        .input(
+          "Details",
+          sql.NVarChar(255),
+          `Tự động bật: CO2 ${parsed.co2}ppm / Nhiệt độ ${parsed.temperature}°C vượt ngưỡng`
+        )
+        .query(`
+          INSERT INTO dbo.DeviceActionLogs (RoomID, DeviceType, ActionState, TriggeredBy, Details, ExecutedAt)
+          VALUES (@RoomID, 'EXHAUST_FAN', 'ON', N'T_SQL_TRIGGER_AUTO', @Details, SYSDATETIME())
+        `);
+    } else if (
+      parsed.co2 < Number(roomCfg.CO2Max) * 0.9 &&
+      parsed.temperature <= Number(roomCfg.TempMax) - 0.5 &&
+      lastFanState === "ON"
+    ) {
+      await pool
+        .request()
+        .input("RoomID", sql.Int, targetRoomId)
+        .input(
+          "Details",
+          sql.NVarChar(255),
+          `Tự động tắt: CO2 (${parsed.co2}ppm) & Nhiệt độ (${parsed.temperature}°C) đã hồi phục Hysteresis < 90%`
+        )
+        .query(`
+          INSERT INTO dbo.DeviceActionLogs (RoomID, DeviceType, ActionState, TriggeredBy, Details, ExecutedAt)
+          VALUES (@RoomID, 'EXHAUST_FAN', 'OFF', N'T_SQL_TRIGGER_AUTO', @Details, SYSDATETIME())
+        `);
+    }
+
+    const lastMistRes = await pool
+      .request()
+      .input("RoomID", sql.Int, targetRoomId)
+      .query(`
+        SELECT TOP 1 ActionState, TriggeredBy
+        FROM dbo.DeviceActionLogs
+        WHERE RoomID = @RoomID AND DeviceType = 'MISTING_SYSTEM'
+        ORDER BY ActionID DESC
+      `);
+    const lastMistState = lastMistRes.recordset[0]?.ActionState || "OFF";
+
+    if (parsed.humidity < Number(roomCfg.HumidityMin) && lastMistState !== "ON") {
+      await pool
+        .request()
+        .input("RoomID", sql.Int, targetRoomId)
+        .input("Details", sql.NVarChar(255), `Tự động bật: Độ ẩm thấp ${parsed.humidity}% (< ${roomCfg.HumidityMin}%)`)
+        .query(`
+          INSERT INTO dbo.DeviceActionLogs (RoomID, DeviceType, ActionState, TriggeredBy, Details, ExecutedAt)
+          VALUES (@RoomID, 'MISTING_SYSTEM', 'ON', N'T_SQL_TRIGGER_AUTO', @Details, SYSDATETIME())
+        `);
+    } else if (
+      parsed.humidity >= Number(roomCfg.HumidityMin) + 0.1 * (Number(roomCfg.HumidityMax) - Number(roomCfg.HumidityMin)) &&
+      lastMistState === "ON"
+    ) {
+      await pool
+        .request()
+        .input("RoomID", sql.Int, targetRoomId)
+        .input("Details", sql.NVarChar(255), `Tự động tắt: Độ ẩm đã hồi phục ${parsed.humidity}% (Hysteresis OK)`)
+        .query(`
+          INSERT INTO dbo.DeviceActionLogs (RoomID, DeviceType, ActionState, TriggeredBy, Details, ExecutedAt)
+          VALUES (@RoomID, 'MISTING_SYSTEM', 'OFF', N'T_SQL_TRIGGER_AUTO', @Details, SYSDATETIME())
+        `);
+    }
+
+    // Nếu CO2, Nhiệt độ và Độ ẩm đều đã về vùng chuẩn Hysteresis (< 90% CO2Max, nằm giữa ngưỡng Temp/Hum),
+    // đảm bảo đóng toàn bộ cảnh báo cũ còn treo của buồng để giao diện phản ánh tức thì trạng thái tự phục hồi
+    if (
+      parsed.co2 < Number(roomCfg.CO2Max) * 0.9 &&
+      parsed.temperature >= Number(roomCfg.TempMin) + 0.5 &&
+      parsed.temperature <= Number(roomCfg.TempMax) - 0.5 &&
+      parsed.humidity >= Number(roomCfg.HumidityMin) + 1.0 &&
+      parsed.humidity <= Number(roomCfg.HumidityMax) - 1.0
+    ) {
+      await pool
+        .request()
+        .input("RoomID", sql.Int, targetRoomId)
+        .query(`
+          UPDATE dbo.SensorAlerts
+          SET IsResolved = 1, ResolvedAt = SYSDATETIME()
+          WHERE RoomID = @RoomID AND IsResolved = 0
+        `);
+    }
+
+    // 3. Truy vấn trạng thái Rơ-le mới nhất (EXHAUST_FAN & MISTING_SYSTEM) và danh sách Cảnh báo sau khi Trigger chạy
+    const latestDevicesRes = await pool
+      .request()
+      .input("RoomID", sql.Int, targetRoomId)
+      .query(`
+        SELECT d.DeviceType AS deviceType, d.ActionState AS actionState, d.TriggeredBy AS triggeredBy, d.Details AS details
+        FROM (
+          SELECT DeviceType, ActionState, TriggeredBy, Details,
+                 ROW_NUMBER() OVER (PARTITION BY DeviceType ORDER BY ActionID DESC) AS rn
+          FROM dbo.DeviceActionLogs
+          WHERE RoomID = @RoomID AND DeviceType IN ('EXHAUST_FAN', 'MISTING_SYSTEM')
+        ) d
+        WHERE d.rn = 1
+      `);
+
+    const deviceStates: Record<string, { actionState: string; triggeredBy: string; details: string }> = {};
+    for (const row of latestDevicesRes.recordset) {
+      deviceStates[row.deviceType] = {
+        actionState: row.actionState,
+        triggeredBy: row.triggeredBy,
+        details: row.details,
+      };
+      // Phát broadcast WebSocket đồng bộ nút gạt thiết bị trên Operator Hub
+      broadcastEvent("device:toggled", {
+        roomId: targetRoomId,
+        deviceType: row.deviceType,
+        actionState: row.actionState,
+        triggeredBy: row.triggeredBy,
+        details: row.details,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    const latestAlertsRes = await pool
+      .request()
+      .input("RoomID", sql.Int, targetRoomId)
+      .query(`
+        SELECT TOP 25
+          AlertID AS alertId,
+          RoomID AS roomId,
+          AlertType AS alertType,
+          Severity AS severity,
+          Message AS message,
+          AlertTime AS alertTime,
+          IsResolved AS isResolved
+        FROM dbo.SensorAlerts
+        ORDER BY IsResolved ASC, AlertTime DESC
+      `);
+
+    // 4. Phát broadcast realtime telemetry cho Cổng Khách Hàng, Mobile App và Operator Hub
     broadcastEvent("sensor:reading", {
       dataId,
       roomId: targetRoomId,
@@ -75,6 +244,7 @@ export const ingestHexPayload = async (req: Request, res: Response): Promise<voi
       co2: parsed.co2,
       lightLux: parsed.lightLux,
       recordedAt: parsed.timestamp,
+      deviceStates,
     });
 
     res.status(201).json({
@@ -84,6 +254,8 @@ export const ingestHexPayload = async (req: Request, res: Response): Promise<voi
         dataId,
         roomId: targetRoomId,
         ...parsed,
+        deviceStates,
+        alerts: latestAlertsRes.recordset,
       },
     });
   } catch (error: any) {
