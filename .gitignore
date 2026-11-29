@@ -62,6 +62,17 @@ __pycache__/
 # Coursework lab exercises and reports
 tai_lieu_bao_cao_mon_hoc/
 
+# Mobile Expo ignore
+mobile/node_modules/
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
 # Temporary testing & screenshots
 test_shot.*
 *.tmp

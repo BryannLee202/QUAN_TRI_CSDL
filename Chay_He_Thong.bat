@@ -13,17 +13,19 @@ echo   [1] Khoi chay Live Reload (Sua code F5 cap nhat tuc thi - Pre-warm san)
 echo   [2] Khoi chay Sieu Toc Production (next start da build san)
 echo   [3] Khoi chay bang Docker Compose (SQL Server, Backend, Frontend)
 echo   [4] Chay bo kiem thu tu dong toan dien (18/18 Tests SQL + Builds)
-echo   [5] Tat he thong (Giai phong cong mang 3000 va 5000)
-echo   [6] Thoat
+echo   [5] Khoi chay Ung Dung Di Dong (Mobile App React Native Expo)
+echo   [6] Tat he thong (Giai phong cong mang 3000 va 5000)
+echo   [7] Thoat
 echo.
 set "choice=1"
-set /p "choice=Nhap lua chon [1-6] (Mac dinh nhan Enter chon [1]): "
+set /p "choice=Nhap lua chon [1-7] (Mac dinh nhan Enter chon [1]): "
 
-if "%choice:~0,1%"=="6" exit /b 0
+if "%choice:~0,1%"=="7" exit /b 0
 if "%choice:~0,1%"=="2" goto PROD_MODE
 if "%choice:~0,1%"=="3" goto DOCKER_MODE
 if "%choice:~0,1%"=="4" goto RUN_TESTS
-if "%choice:~0,1%"=="5" goto CLEAN_PORTS
+if "%choice:~0,1%"=="5" goto MOBILE_MODE
+if "%choice:~0,1%"=="6" goto CLEAN_PORTS
 goto DEV_MODE
 
 :DEV_MODE
@@ -34,6 +36,7 @@ echo ========================================================================
 echo.
 echo [1/4] Giai phong va diet sach tien trinh cu tren cong 3000, 5000...
 node "%~dp0scripts/free-ports.js" > nul 2>&1
+if exist "%~dp0frontend\.next" rmdir /s /q "%~dp0frontend\.next" > nul 2>&1
 
 echo [2/4] Khoi dong Backend va Frontend tren cac cua so thu nho taskbar...
 start "MC_Backend" /min cmd /c "cd /d "%~dp0backend" && npm run dev"
@@ -125,6 +128,15 @@ echo ========================================================================
 echo.
 call "%~dp0run-automated-tests.bat"
 pause
+exit /b 0
+
+:MOBILE_MODE
+cls
+echo ========================================================================
+echo    KHOI CHAY UNG DUNG DI DONG (MOBILE APP EXPO)
+echo ========================================================================
+echo.
+call "%~dp0Chay_Mobile_App.bat"
 exit /b 0
 
 :CLEAN_PORTS
