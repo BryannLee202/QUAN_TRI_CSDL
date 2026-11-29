@@ -1,12 +1,57 @@
+import 'dart:convert';
+import 'dart:io';
 import '../models/mushroom_tray_model.dart';
 
 class CustomerFarmService {
-  /// Lay danh sach khay nam dang thue cua khach hang
+  final String baseUrl;
+
+  CustomerFarmService({this.baseUrl = 'http://localhost:5000/api'});
+
+  /// Lấy danh sách khay nấm đang thuê của khách hàng (Đồng bộ trực tiếp với Backend SQL Server + Fallback offline)
   Future<List<MushroomTrayRental>> fetchCustomerTrays() async {
-    await Future.delayed(const Duration(milliseconds: 250));
+    try {
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+      final req = await client.getUrl(Uri.parse('$baseUrl/operator/trays'));
+      final res = await req.close();
+      if (res.statusCode == 200) {
+        final body = await res.transform(utf8.decoder).join();
+        final decoded = jsonDecode(body);
+        final List<dynamic> list = decoded is List ? decoded : (decoded['data'] ?? []);
+        if (list.isNotEmpty) {
+          return list.take(10).map((item) {
+            final statusStr = (item['status'] ?? 'GROWING').toString().toUpperCase();
+            final stage = statusStr == 'HARVEST_READY'
+                ? TrayGrowthStage.readyToHarvest
+                : statusStr == 'PLANTED'
+                    ? TrayGrowthStage.inoculation
+                    : TrayGrowthStage.growing;
+            return MushroomTrayRental(
+              trayId: (item['trayId'] ?? 101).toString(),
+              trayCode: (item['trayCode'] ?? 'TRAY-RM01-R01-001').toString(),
+              roomCode: (item['roomCode'] ?? 'RM01').toString(),
+              mushroomSpecies: (item['speciesName'] ?? 'Nấm bào ngư xám').toString(),
+              stage: stage,
+              growthProgressPercent: stage == TrayGrowthStage.readyToHarvest ? 98 : 78,
+              daysRemaining: stage == TrayGrowthStage.readyToHarvest ? 0 : 3,
+              harvestRequested: false,
+              cameraPreviewLabel: 'Cam Buồng ${item['roomCode'] ?? 'RM01'} • Live 4K',
+              climate: ClimateSnapshot(
+                temperatureC: double.tryParse((item['temperature'] ?? 24.2).toString()) ?? 24.2,
+                humidityPercent: double.tryParse((item['humidity'] ?? 86.0).toString()) ?? 86.0,
+                co2Ppm: int.tryParse((item['co2Level'] ?? 750).toString()) ?? 750,
+                updatedAtLabel: 'Vừa đồng bộ CSDL',
+              ),
+            );
+          }).toList();
+        }
+      }
+    } catch (_) {
+      // Chuyển sang dữ liệu mẫu dự phòng khi chạy độc lập không bật server
+    }
+
     return const [
       MushroomTrayRental(
-        trayId: 'tray-101',
+        trayId: '101',
         trayCode: 'TRAY-RM01-R01-001',
         roomCode: 'RM01',
         mushroomSpecies: 'Nấm bào ngư xám',
@@ -23,7 +68,7 @@ class CustomerFarmService {
         ),
       ),
       MushroomTrayRental(
-        trayId: 'tray-102',
+        trayId: '102',
         trayCode: 'TRAY-RM01-R01-002',
         roomCode: 'RM01',
         mushroomSpecies: 'Nấm bào ngư xám',
@@ -40,7 +85,7 @@ class CustomerFarmService {
         ),
       ),
       MushroomTrayRental(
-        trayId: 'tray-205',
+        trayId: '205',
         trayCode: 'TRAY-RM02-R02-005',
         roomCode: 'RM02',
         mushroomSpecies: 'Nấm linh chi đỏ',
@@ -59,9 +104,32 @@ class CustomerFarmService {
     ];
   }
 
-  /// Lay danh sach thong bao & canh bao danh cho khach hang
+  /// Lấy danh sách thông báo & cảnh báo dành cho khách hàng (Đồng bộ Backend /api/operator/alerts)
   Future<List<CustomerAlertItem>> fetchCustomerAlerts() async {
-    await Future.delayed(const Duration(milliseconds: 200));
+    try {
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+      final req = await client.getUrl(Uri.parse('$baseUrl/operator/alerts'));
+      final res = await req.close();
+      if (res.statusCode == 200) {
+        final body = await res.transform(utf8.decoder).join();
+        final decoded = jsonDecode(body);
+        final List<dynamic> list = decoded is List ? decoded : (decoded['data'] ?? []);
+        if (list.isNotEmpty) {
+          return list.take(10).map((a) {
+            final severity = (a['severity'] ?? 'WARNING').toString().toUpperCase();
+            return CustomerAlertItem(
+              id: (a['alertId'] ?? 'al-1').toString(),
+              title: (a['alertType'] ?? 'Cảnh báo vi khí hậu buồng nuôi').toString(),
+              detail: (a['message'] ?? 'Hệ thống điều khiển tự động đang cân bằng lại vi khí hậu.').toString(),
+              timeLabel: 'Đồng bộ từ CSDL',
+              isUrgent: severity == 'CRITICAL' || severity == 'HIGH',
+              isRead: (a['isResolved'] ?? false) == true,
+            );
+          }).toList();
+        }
+      }
+    } catch (_) {}
+
     return const [
       CustomerAlertItem(
         id: 'al-1',

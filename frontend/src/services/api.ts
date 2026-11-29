@@ -347,7 +347,10 @@ export async function getOperatorTraysApi(roomId?: number) {
 
 export async function getOperatorAlertsApi(roomId?: number) {
   const url = roomId ? `${API_BASE}/operator/alerts?roomId=${roomId}` : `${API_BASE}/operator/alerts`;
-  const res = await fetch(url, { cache: "no-store" });
+  const res = await fetch(url, {
+    headers: getAuthHeaders(),
+    cache: "no-store",
+  });
   const json = await res.json();
   if (!res.ok) throw new Error(json.error?.message || "Lỗi tải cảnh báo vi khí hậu");
   return json.data;

@@ -90,26 +90,40 @@ export const assignTrayQR = async (req: Request, res: Response): Promise<void> =
   }
 };
 
-// 3. POST /api/harvest (Gửi yêu cầu thu hoạch - gọi sp_RequestHarvest)
+// 3. POST /api/harvest (Gửi yêu cầu thu hoạch - gọi sp_RequestHarvest, hỗ trợ cả orderId từ Web và trayId từ Mobile)
 export const requestHarvest = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { orderId, deliveryType, deliveryAddress, notes } = req.body;
+    const { orderId, trayId, deliveryType, deliveryAddress, notes, note } = req.body;
 
     const pool = getPool();
+    let resolvedOrderId = orderId ? Number(orderId) : null;
+
+    // Nếu gọi từ Mobile App chỉ truyền trayId, tự động truy xuất CurrentOrderID từ CSDL
+    if (!resolvedOrderId && trayId) {
+      const trayLookup = await pool
+        .request()
+        .input("TrayID", sql.Int, Number(trayId))
+        .query("SELECT TOP 1 CurrentOrderID FROM dbo.CultivationTrays WHERE TrayID = @TrayID AND CurrentOrderID IS NOT NULL");
+      if (trayLookup.recordset.length > 0) {
+        resolvedOrderId = trayLookup.recordset[0].CurrentOrderID;
+      }
+    }
+
     const request = pool.request();
-    request.input("OrderID", sql.Int, orderId);
+    request.input("OrderID", sql.Int, resolvedOrderId);
     request.input("DeliveryType", sql.VarChar(20), deliveryType || "HOME_DELIVERY");
     request.input("DeliveryAddress", sql.NVarChar(255), deliveryAddress || null);
-    request.input("Notes", sql.NVarChar(500), notes || null);
+    request.input("Notes", sql.NVarChar(500), notes || note || null);
     request.output("NewHarvestID", sql.Int);
 
     const result = await request.execute("sp_RequestHarvest");
     const harvestId = result.output.NewHarvestID;
 
-    // Phát sóng sự kiện realtime yêu cầu thu hoạch tới trang Operator
+    // Phát sóng sự kiện realtime yêu cầu thu hoạch tới trang Operator & Mobile
     broadcastEvent("harvest:requested", {
       harvestId,
-      orderId,
+      orderId: resolvedOrderId,
+      trayId: trayId ? Number(trayId) : undefined,
       deliveryType: deliveryType || "HOME_DELIVERY",
       timestamp: new Date().toISOString(),
     });
@@ -119,7 +133,7 @@ export const requestHarvest = async (req: Request, res: Response): Promise<void>
       message: "Gửi yêu cầu thu hoạch thành công!",
       data: {
         harvestId,
-        orderId,
+        orderId: resolvedOrderId,
       },
     });
   } catch (error: any) {

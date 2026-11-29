@@ -12,14 +12,18 @@ import {
   Pressable,
   Modal,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
-import { getPackagesListApi, PackageOption } from '../services/api';
+import { getPackagesListApi, confirmMobileRentalOrderApi, PackageOption } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 import { COLORS, SHADOWS } from '../theme';
 
 export default function StoreScreen() {
+  const { user } = useAuth();
   const [packages, setPackages] = useState<PackageOption[]>([]);
   const [selectedPkg, setSelectedPkg] = useState<PackageOption | null>(null);
   const [isPaymentModalVisible, setIsPaymentModalVisible] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [txRef, setTxRef] = useState('');
 
   useEffect(() => {
@@ -34,12 +38,29 @@ export default function StoreScreen() {
     setIsPaymentModalVisible(true);
   };
 
-  const handleConfirmPaid = () => {
-    setIsPaymentModalVisible(false);
-    Alert.alert(
-      'Đặt Thuê Thành Công! 🎉',
-      `Mã giao dịch: ${txRef}\nKhay nấm [${selectedPkg?.packageName}] của bạn đã được phân bổ vào buồng nuôi. Bạn có thể theo dõi tiến độ sinh trưởng ngay tại tab "Khay Của Tôi".`
-    );
+  const handleConfirmPaid = async () => {
+    if (!selectedPkg || submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await confirmMobileRentalOrderApi({
+        transactionRef: txRef,
+        packageId: selectedPkg.packageId,
+        itemName: selectedPkg.packageName,
+        grossAmount: selectedPkg.pricePerCycle,
+        customerName: user?.fullName || 'Khách Hàng Mobile',
+        customerPhone: user?.phoneNumber || '0901234567',
+        deliveryAddress: user?.address || '123 Đường Nấm Sạch, TP. Hồ Chí Minh',
+      });
+      setIsPaymentModalVisible(false);
+      Alert.alert(
+        'Đặt Thuê Thành Công! 🎉',
+        `Mã giao dịch: ${res.transactionRef || txRef}\n${
+          res.trayCode ? `Khay cấp phát: ${res.trayCode}\n` : ''
+        }Khay nấm [${selectedPkg.packageName}] đã được ghi nhận vào CSDL MS SQL Server và đồng bộ sang trang Web. Bạn có thể theo dõi ngay tại tab "Khay Của Tôi".`
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

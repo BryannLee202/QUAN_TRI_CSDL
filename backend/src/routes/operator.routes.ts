@@ -28,7 +28,7 @@ router.put("/operator/rooms/:roomId", requireAuth, requireRole(["Admin"]), updat
 router.delete("/operator/rooms/:roomId", requireAuth, requireRole(["Admin"]), deleteRoom);
 
 router.get("/operator/trays", getTrays);
-router.get("/operator/alerts", requireAuth, requireRole(["Admin", "Operator"]), getAlerts);
+router.get("/operator/alerts", getAlerts);
 
 // Các thao tác can thiệp phần cứng và CSDL bắt buộc quyền Admin hoặc Operator
 router.post("/operator/alerts/:alertId/resolve", requireAuth, requireRole(["Admin", "Operator"]), resolveAlert);

@@ -72,8 +72,10 @@ const MainApp: React.FC = () => {
       <View style={styles.contentContainer}>{renderContent()}</View>
 
       {/* Thanh điều hướng 5 Tabs đáy màn hình */}
-      <View style={styles.bottomBar}>
+      <View style={styles.bottomBar} accessibilityLabel="bottom-navigation-bar">
         <TouchableOpacity
+          testID="tab-home"
+          accessibilityLabel="tab-home"
           style={[styles.tabButton, activeTab === 0 && styles.tabButtonActive]}
           onPress={() => setActiveTab(0)}
           activeOpacity={0.7}
@@ -85,6 +87,8 @@ const MainApp: React.FC = () => {
         </TouchableOpacity>
 
         <TouchableOpacity
+          testID="tab-trays"
+          accessibilityLabel="tab-trays"
           style={[styles.tabButton, activeTab === 1 && styles.tabButtonActive]}
           onPress={() => setActiveTab(1)}
           activeOpacity={0.7}
@@ -96,6 +100,8 @@ const MainApp: React.FC = () => {
         </TouchableOpacity>
 
         <TouchableOpacity
+          testID="tab-store"
+          accessibilityLabel="tab-store"
           style={[styles.tabButton, styles.tabButtonSpecial, activeTab === 2 && styles.tabButtonSpecialActive]}
           onPress={() => setActiveTab(2)}
           activeOpacity={0.8}
@@ -107,6 +113,8 @@ const MainApp: React.FC = () => {
         </TouchableOpacity>
 
         <TouchableOpacity
+          testID="tab-scan"
+          accessibilityLabel="tab-scan"
           style={[styles.tabButton, activeTab === 3 && styles.tabButtonActive]}
           onPress={() => setActiveTab(3)}
           activeOpacity={0.7}
@@ -118,6 +126,8 @@ const MainApp: React.FC = () => {
         </TouchableOpacity>
 
         <TouchableOpacity
+          testID="tab-profile"
+          accessibilityLabel="tab-profile"
           style={[styles.tabButton, activeTab === 4 && styles.tabButtonActive]}
           onPress={() => setActiveTab(4)}
           activeOpacity={0.7}
