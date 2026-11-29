@@ -514,6 +514,13 @@ export const getAlerts = async (req: Request, res: Response): Promise<void> => {
   try {
     const roomId = req.query.roomId ? Number(req.query.roomId) : null;
     const pool = getPool();
+    if (!pool) {
+    res.status(503).json({
+      success: false,
+      error: { code: "DB_UNAVAILABLE", message: "Chưa thiết lập kết nối tới cơ sở dữ liệu SQL Server." },
+    });
+    return;
+  }
     const request = pool.request();
 
     let query = `
@@ -559,8 +566,21 @@ export const resolveAlert = async (req: Request, res: Response): Promise<void> =
   try {
     const alertId = Number(req.params.alertId);
     const { notes } = req.body;
-
+    if (isNaN(alertId) || alertId <= 0) {
+    res.status(400).json({
+      success: false,
+      error: { code: "INVALID_ALERT_ID", message: "Mã cảnh báo (alertId) không hợp lệ." },
+    });
+    return;
+  }
     const pool = getPool();
+    if (!pool) {
+    res.status(503).json({
+      success: false,
+      error: { code: "DB_UNAVAILABLE", message: "Chưa thiết lập kết nối tới cơ sở dữ liệu SQL Server." },
+    });
+    return;
+  }
     const request = pool.request();
     request.input("AlertID", sql.Int, alertId);
     request.input("Notes", sql.NVarChar(255), notes || "Đã giải quyết bởi kỹ thuật viên trang trại");
