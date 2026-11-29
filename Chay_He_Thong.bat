@@ -34,6 +34,7 @@ echo ========================================================================
 echo.
 echo [1/4] Giai phong va diet sach tien trinh cu tren cong 3000, 5000...
 node "%~dp0scripts/free-ports.js" > nul 2>&1
+rd /s /q "%~dp0frontend\.next" > nul 2>&1
 
 echo [2/4] Khoi dong Backend va Frontend voi 100%% CPU priority (Khong hien taskbar)...
 powershell -NoProfile -Command "$b = Start-Process cmd -ArgumentList '/c cd /d ""%~dp0backend"" && npm run dev' -WindowStyle Hidden -PassThru; $f = Start-Process cmd -ArgumentList '/c cd /d ""%~dp0frontend"" && npm run dev' -WindowStyle Hidden -PassThru; try { $b.PriorityClass = 'AboveNormal'; $f.PriorityClass = 'AboveNormal' } catch {}"
