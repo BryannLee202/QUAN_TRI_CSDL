@@ -558,6 +558,7 @@ export async function ingestIotHexApi(hexPayload: string, roomId: number = 1) {
   });
   const json = await res.json();
   if (!res.ok) throw new Error(json.error?.message || "Lỗi nạp dữ liệu IoT vào CSDL");
+  broadcastTabSync("all");
   return json;
 }
 
