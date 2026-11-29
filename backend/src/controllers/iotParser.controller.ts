@@ -54,20 +54,17 @@ export const ingestHexPayload = async (req: Request, res: Response): Promise<voi
     const parsed = parseIotHexPayload(hexPayload);
     const pool = getPool();
 
-    // 1. Ghi nhận vào bảng SensorData
-    const insertResult = await pool.request()
+    // 1. Ghi nhận vào bảng SensorData qua Stored Procedure (bảo toàn QUOTED_IDENTIFIER cho Trigger và Filtered Index)
+    const result = await pool.request()
       .input("RoomID", sql.Int, targetRoomId)
       .input("Temperature", sql.Decimal(5, 2), parsed.temperature)
       .input("Humidity", sql.Decimal(5, 2), parsed.humidity)
       .input("CO2Level", sql.Int, parsed.co2)
       .input("LightLux", sql.Int, parsed.lightLux ?? 500)
-      .query(`
-        INSERT INTO SensorData (RoomID, Temperature, Humidity, CO2Level, LightLux, RecordedAt)
-        VALUES (@RoomID, @Temperature, @Humidity, @CO2Level, @LightLux, SYSDATETIME());
-        SELECT SCOPE_IDENTITY() as dataId;
-      `);
+      .output("DataID", sql.BigInt)
+      .execute("sp_InsertSensorTelemetry");
 
-    const dataId = insertResult.recordset[0]?.dataId;
+    const dataId = result.output.DataID;
 
     // 2. Phát broadcast realtime telemetry cho Cổng Khách Hàng và Operator Hub
     broadcastEvent("sensor:reading", {
@@ -115,4 +112,67 @@ export const getSampleFrame = (req: Request, res: Response): void => {
       co2,
     },
   });
+};
+
+// 4. POST /api/iot/telemetry - Nhận dữ liệu JSON trực tiếp từ phần cứng vi điều khiển (ESP32/ESP8266/Arduino)
+export const ingestJsonTelemetry = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { roomId, temperature, humidity, co2Level, lightLux } = req.body;
+    const targetRoomId = Number(roomId) || 1;
+    const temp = Number(temperature);
+    const hum = Number(humidity);
+    const co2 = Number(co2Level);
+    const lux = lightLux != null ? Number(lightLux) : 500;
+
+    if (isNaN(temp) || isNaN(hum) || isNaN(co2)) {
+      res.status(400).json({
+        success: false,
+        error: { code: "INVALID_TELEMETRY", message: "Yêu cầu temperature, humidity và co2Level là số hợp lệ." },
+      });
+      return;
+    }
+
+    const pool = getPool();
+    if (!pool) {
+      res.status(200).json({
+        success: true,
+        message: "Nhận telemetry thành công (chế độ offline mô phỏng)",
+        data: { roomId: targetRoomId, temperature: temp, humidity: hum, co2Level: co2, lightLux: lux },
+      });
+      return;
+    }
+
+    const result = await pool.request()
+      .input("RoomID", sql.Int, targetRoomId)
+      .input("Temperature", sql.Decimal(5, 2), temp)
+      .input("Humidity", sql.Decimal(5, 2), hum)
+      .input("CO2Level", sql.Int, co2)
+      .input("LightLux", sql.Int, lux)
+      .output("DataID", sql.BigInt)
+      .execute("sp_InsertSensorTelemetry");
+
+    const dataId = result.output.DataID;
+
+    // Phát broadcast WebSocket cho Web Frontend
+    broadcastEvent("sensor:reading", {
+      dataId,
+      roomId: targetRoomId,
+      temperature: temp,
+      humidity: hum,
+      co2,
+      lightLux: lux,
+      recordedAt: new Date().toISOString(),
+    });
+
+    res.status(201).json({
+      success: true,
+      message: "Đã nạp telemetry phần cứng thành công vào SQL Server 2022",
+      data: { dataId, roomId: targetRoomId, temperature: temp, humidity: hum, co2Level: co2, lightLux: lux },
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      error: { code: "INGEST_ERROR", message: error.message || "Lỗi ghi nhận telemetry vào CSDL" },
+    });
+  }
 };
