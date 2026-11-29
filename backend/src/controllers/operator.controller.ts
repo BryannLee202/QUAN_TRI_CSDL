@@ -83,54 +83,36 @@ export const createRoom = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
-    const cleanCodeCheck = String(roomCode).trim().toUpperCase();
-    if (!/^[A-Z0-9-]{3,20}$/.test(cleanCodeCheck)) {
-      res.status(400).json({
-        success: false,
-        message: "Mã buồng không hợp lệ: Chỉ chấp nhận 3-20 ký tự chữ in hoa, số và dấu gạch ngang (VD: ROOM-04).",
-      });
-      return;
-    }
-
     const tMin = tempMin != null ? Number(tempMin) : 20.0;
     const tMax = tempMax != null ? Number(tempMax) : 28.0;
     const hMin = humidityMin != null ? Number(humidityMin) : 80.0;
     const hMax = humidityMax != null ? Number(humidityMax) : 95.0;
     const cMax = co2Max != null ? Number(co2Max) : 1000.0;
     const maxT = maxTrays != null && Number(maxTrays) > 0 ? Number(maxTrays) : 28;
-    const initTrays = initialTraysCount != null ? Number(initialTraysCount) : 10;
 
-    if (initTrays < 0 || initTrays > maxT) {
+    // Ràng buộc CK_Rooms_Temperature
+    if (tMin < 0 || tMax > 50 || tMin >= tMax) {
       res.status(400).json({
         success: false,
-        message: `Số khay khởi tạo (${initTrays}) không được vượt quá công suất tối đa của buồng (${maxT} khay).`,
+        message: "Nhiệt độ không hợp lệ: Yêu cầu 0 <= TempMin < TempMax <= 50°C theo ràng buộc CK_Rooms_Temperature.",
       });
       return;
     }
 
-    // Ràng buộc nghiệp vụ nuôi trồng nấm & CK_Rooms_Temperature
-    if (tMin < 10 || tMax > 40 || tMin >= tMax) {
+    // Ràng buộc CK_Rooms_Humidity
+    if (hMin < 0 || hMax > 100 || hMin >= hMax) {
       res.status(400).json({
         success: false,
-        message: "Nhiệt độ không hợp lệ: Yêu cầu 10°C <= TempMin < TempMax <= 40°C phù hợp sinh trưởng nấm.",
-      });
-      return;
-    }
-
-    // Ràng buộc nghiệp vụ nuôi trồng nấm & CK_Rooms_Humidity
-    if (hMin < 40 || hMax > 100 || hMin >= hMax) {
-      res.status(400).json({
-        success: false,
-        message: "Độ ẩm không hợp lệ: Yêu cầu 40% <= HumidityMin < HumidityMax <= 100%.",
+        message: "Độ ẩm không hợp lệ: Yêu cầu 0 <= HumidityMin < HumidityMax <= 100% theo ràng buộc CK_Rooms_Humidity.",
       });
       return;
     }
 
     // Ràng buộc CK_Rooms_CO2
-    if (cMax < 300 || cMax > 5000) {
+    if (cMax <= 0 || cMax > 5000) {
       res.status(400).json({
         success: false,
-        message: "Nồng độ CO2 không hợp lệ: Yêu cầu 300 <= CO2Max <= 5000 ppm.",
+        message: "Nồng độ CO2 không hợp lệ: Yêu cầu 0 < CO2Max <= 5000 ppm theo ràng buộc CK_Rooms_CO2.",
       });
       return;
     }
@@ -212,6 +194,7 @@ export const createRoom = async (req: Request, res: Response): Promise<void> => 
       `);
 
     const newRoom = insertRes.recordset[0];
+    const initTrays = Math.min(maxT, Math.max(0, Number(initialTraysCount) || 10));
 
     // Khởi tạo khay nuôi sẵn sàng cho buồng mới nếu có chỉ định
     if (initTrays > 0) {
@@ -315,7 +298,27 @@ export const updateRoom = async (req: Request, res: Response): Promise<void> => 
       });
       return;
     }
+if (maxTrays != null) {
+   const parsedMax = Number(maxTrays);
+   if (isNaN(parsedMax) || parsedMax < 1 || parsedMax > 200) {
+     res.status(400).json({ success: false, message: "Công suất tối đa (MaxTrays) phải nằm trong khoảng từ 1 đến 200 khay." });
+     return;
+   }
 
+   const trayCountRes = await pool
+     .request()
+     .input("RoomID", sql.Int, roomId)
+     .query(`SELECT COUNT(TrayID) AS currentTrays FROM dbo.CultivationTrays WHERE RoomID = @RoomID`);
+
+   const currentTrays = trayCountRes.recordset[0]?.currentTrays || 0;
+   if (parsedMax < currentTrays) {
+     res.status(400).json({
+       success: false,
+       message: `Không thể giảm công suất tối đa xuống ${parsedMax} khay vì buồng hiện đang có ${currentTrays} khay vật lý.`,
+     });
+     return;
+   }
+ }
     const updateRes = await pool
       .request()
       .input("RoomID", sql.Int, roomId)
