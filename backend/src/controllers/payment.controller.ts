@@ -271,10 +271,8 @@ export const confirmPaymentCheckout = async (req: Request, res: Response): Promi
     const netAmount = Math.max(0, numericGross - discountAmount);
     const discountPercent = numericGross > 0 ? Number(((discountAmount / numericGross) * 100).toFixed(2)) : 0;
 
-    const finalTxRef =
-      transactionRef ||
-      `FT26${Date.now().toString().slice(-7)}${Math.floor(100 + Math.random() * 900)}`;
-
+   const finalTxRef = `FT26${Date.now().toString().slice(-7)}${Math.floor(100 + Math.random() * 900)}`;
+   
     let allocatedTrayId: number | null = null;
     let allocatedTrayCode: string | null = null;
     let allocatedRoomName: string | null = null;
