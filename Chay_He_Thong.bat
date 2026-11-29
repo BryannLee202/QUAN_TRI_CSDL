@@ -34,20 +34,31 @@ echo ========================================================================
 echo.
 echo [1/4] Giai phong va diet sach tien trinh cu tren cong 3000, 5000...
 node "%~dp0scripts/free-ports.js" > nul 2>&1
-rd /s /q "%~dp0frontend\.next" > nul 2>&1
 
-echo [2/4] Khoi dong Backend va Frontend voi 100%% CPU priority (Khong hien taskbar)...
-powershell -NoProfile -Command "$b = Start-Process cmd -ArgumentList '/c cd /d ""%~dp0backend"" && npm run dev' -WindowStyle Hidden -PassThru; $f = Start-Process cmd -ArgumentList '/c cd /d ""%~dp0frontend"" && npm run dev' -WindowStyle Hidden -PassThru; try { $b.PriorityClass = 'AboveNormal'; $f.PriorityClass = 'AboveNormal' } catch {}"
+echo [2/4] Khoi dong Backend va Frontend tren cac cua so thu nho taskbar...
+start "MC_Backend" /min cmd /c "cd /d "%~dp0backend" && npm run dev"
+start "MC_Frontend" /min cmd /c "cd /d "%~dp0frontend" && npm run dev"
 
-echo [3/4] Dang pre-compile san trang giao dien de ban khong phai cho...
-:DEV_WAIT_LOOP
+echo [3/4] Dang cho Backend (Port 5000) va Frontend (Port 3000) ket noi CSDL va san sang...
+:DEV_WAIT_BACKEND
+ping 127.0.0.1 -n 2 > nul
+curl.exe -s -o nul http://127.0.0.1:5000/api/health
+if %errorlevel% neq 0 (
+    echo    ... Dang cho Backend ket noi CSDL tren cong 5000 ...
+    goto DEV_WAIT_BACKEND
+)
+echo    [OK] Backend API da san sang tai http://localhost:5000!
+
+:DEV_WAIT_FRONTEND
 ping 127.0.0.1 -n 2 > nul
 curl.exe -s -o nul -I http://127.0.0.1:3000
 if %errorlevel% neq 0 (
-    goto DEV_WAIT_LOOP
+    echo    ... Dang cho Frontend khoi tao giao dien tren cong 3000 ...
+    goto DEV_WAIT_FRONTEND
 )
+echo    [OK] Frontend UI da san sang tai http://localhost:3000!
 
-echo [4/4] Da san sang! Dang mo trinh duyet...
+echo [4/4] Da san sang 100%%! Dang mo trinh duyet...
 start http://localhost:3000
 
 echo.

@@ -19,7 +19,7 @@ interface RightControlHubProps {
 export default function RightControlHub({ isOpen, onClose }: RightControlHubProps) {
   const router = useRouter();
   const { language, setLanguage, t } = useLanguage();
-  const { user, isAuthenticated, logout, isAdmin, isOperator } = useAuth();
+  const { user, isAuthenticated, logout, isAdmin, isOperator, openAuthModal } = useAuth();
   const isStaff = Boolean(isAdmin || isOperator);
 
   const [isDark, setIsDark] = useState<boolean>(false);
@@ -243,21 +243,27 @@ export default function RightControlHub({ isOpen, onClose }: RightControlHubProp
                   Đăng nhập để giám sát khay nấm từ xa, theo dõi luồng camera trực tiếp và nhận thông báo thu hoạch chuẩn VietGAP.
                 </p>
                 <div className="grid grid-cols-2 gap-2.5">
-                  <Link
-                    href="/login"
-                    onClick={onClose}
-                    className="py-2.5 px-3 rounded-xl bg-white dark:bg-[#322D28] hover:bg-[#FAF5EE] dark:hover:bg-[#3C3630] text-[#4A3222] dark:text-[#FFF5EA] border border-[#DECFC0] dark:border-[#474039] font-bold text-xs text-center transition shadow-2xs flex items-center justify-center"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      openAuthModal("login");
+                    }}
+                    className="py-2.5 px-3 rounded-xl bg-white dark:bg-[#322D28] hover:bg-[#FAF5EE] dark:hover:bg-[#3C3630] text-[#4A3222] dark:text-[#FFF5EA] border border-[#DECFC0] dark:border-[#474039] font-bold text-xs text-center transition shadow-2xs flex items-center justify-center cursor-pointer"
                   >
                     Đăng Nhập
-                  </Link>
-                  <Link
-                    href="/register"
-                    onClick={onClose}
-                    className="py-2.5 px-3 rounded-xl bg-[#24170E] hover:bg-[#382417] dark:bg-gradient-to-r dark:from-[#C8955E] dark:to-[#DFB27D] dark:hover:from-[#D4A16A] dark:hover:to-[#E8BF8C] text-white dark:text-[#1E1B18] font-bold text-xs text-center border border-[#C28E58]/35 transition shadow-sm shadow-[#24170E]/20 flex items-center justify-center gap-1"
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      openAuthModal("register");
+                    }}
+                    className="py-2.5 px-3 rounded-xl bg-[#24170E] hover:bg-[#382417] dark:bg-gradient-to-r dark:from-[#C8955E] dark:to-[#DFB27D] dark:hover:from-[#D4A16A] dark:hover:to-[#E8BF8C] text-white dark:text-[#1E1B18] font-bold text-xs text-center border border-[#C28E58]/35 transition shadow-sm shadow-[#24170E]/20 flex items-center justify-center gap-1 cursor-pointer"
                   >
                     <span>Tạo Tài Khoản</span>
                     <span className="text-[#E2BA78] dark:text-[#1E1B18] font-bold">→</span>
-                  </Link>
+                  </button>
                 </div>
               </div>
             )}
