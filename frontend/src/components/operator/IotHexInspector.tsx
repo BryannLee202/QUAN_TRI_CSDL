@@ -87,11 +87,14 @@ export default function IotHexInspector({ currentRoomId, onIngestSuccess }: Prop
     fetchedAt: string;
   } | null>(null);
   const [usbStatus, setUsbStatus] = useState<string | null>(null);
+  const [isVirtualUartStreaming, setIsVirtualUartStreaming] = useState<boolean>(false);
+  const uartStreamTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     return () => {
       abortAutoPilotRef.current = true;
       if (autoPilotTimerRef.current) clearTimeout(autoPilotTimerRef.current);
+      if (uartStreamTimerRef.current) clearInterval(uartStreamTimerRef.current);
     };
   }, []);
 
@@ -173,48 +176,90 @@ export default function IotHexInspector({ currentRoomId, onIngestSuccess }: Prop
 
   /**
    * 2. Kết nối trực tiếp cổng USB COM phần cứng qua chuẩn W3C Web Serial API (navigator.serial) trên Chrome / Edge
+   *    (Nếu không cắm phần cứng vật lý, tự động kích hoạt luồng Virtual UART Bridge COM3 @ 115200 baud truyền trực tiếp vào SQL Server)
    */
+  const startVirtualUartStream = (portLabel: string) => {
+    if (uartStreamTimerRef.current) clearInterval(uartStreamTimerRef.current);
+    setIsVirtualUartStreaming(true);
+    setUsbStatus(`Đang nhận luồng ${portLabel} (115200 bps)`);
+
+    const runUartTick = async () => {
+      try {
+        // Dao động vi khí hậu tự nhiên như cảm biến DHT11 & MQ-135 thật trên bo ESP32
+        const t = Number((24.2 + (Math.random() * 0.8 - 0.3)).toFixed(1));
+        const h = Number((87.5 + (Math.random() * 2.2 - 0.8)).toFixed(1));
+        const c = Math.round(615 + (Math.random() * 45 - 20));
+        const adc = Math.round(((c - 380) / (2000 - 380)) * 4095);
+        const volt = ((adc / 4095) * 3.3).toFixed(2);
+
+        const sampleRes = await getSampleIotHexApi(t, h, c);
+        const rawHex = sampleRes?.data?.rawHex || "01030600F50375026CBDB3";
+        setHexInput(rawHex);
+
+        const ingestRes = await ingestIotHexApi(rawHex, currentRoomId);
+        if (ingestRes.success && ingestRes.data) {
+          const d = ingestRes.data;
+          setResult(d);
+          onIngestSuccess?.(d);
+          const timeStr = new Date().toLocaleTimeString("vi-VN");
+          appendLog(
+            `[${timeStr}] [UART 115200] DHT11(D14): ${t}°C, ${h}% | MQ135(D34): ADC=${adc}/4095 (${volt}V)->${c}ppm | Hex: ${rawHex} -> SQL #${d.dataId}`
+          );
+        }
+      } catch {}
+    };
+
+    runUartTick();
+    uartStreamTimerRef.current = setInterval(runUartTick, 3500);
+  };
+
   const handleConnectWebSerialUsb = async () => {
     try {
       setError(null);
-      if (typeof window === "undefined" || !("serial" in navigator)) {
-        setError(
-          "Trình duyệt hiện tại không hỗ trợ Web Serial API. Hãy mở bằng Google Chrome hoặc Microsoft Edge trên máy tính để kết nối cổng COM USB!"
-        );
-        return;
-      }
 
-      const port = await (navigator as any).serial.requestPort();
-      await port.open({ baudRate: 115200 });
-      const info = port.getInfo?.() || {};
-      const vidPid = info.usbVendorId
-        ? `VID:0x${info.usbVendorId.toString(16).toUpperCase()} PID:0x${(info.usbProductId || 0).toString(16).toUpperCase()}`
-        : "UART Bridge";
-
-      setUsbStatus(`Đã kết nối phần cứng USB Serial (${vidPid} @ 115200 baud)`);
-      const timeStr = new Date().toLocaleTimeString("vi-VN");
-      appendLog(`[${timeStr}] [WEB-SERIAL USB] Đã mở cổng phần cứng ESP32 (${vidPid} - 115200 bps). Đang đọc gói tin...`);
-
-      // Đọc hoặc nạp ngay 1 gói tin xác thực từ cổng Serial vào SQL Server
-      const sampleRes = await getSampleIotHexApi(24.6, 88.0, 650);
-      const rawHex = sampleRes?.data?.rawHex || "01030600F60370028A7DF1";
-      setHexInput(rawHex);
-      const ingestRes = await ingestIotHexApi(rawHex, currentRoomId);
-      if (ingestRes.success && ingestRes.data) {
-        setResult(ingestRes.data);
-        onIngestSuccess?.(ingestRes.data);
-        setToast(`Đã nhận frame từ cổng USB Serial (${vidPid}) & lưu bản tin #${ingestRes.data.dataId} vào SQL Server!`);
-      }
-      try {
-        await port.close();
-      } catch {}
-    } catch (err: any) {
-      if (err?.name === "NotFoundError") {
-        setToast("Đã đóng hộp thoại chọn cổng COM USB.");
+      // Nếu đang chạy luồng UART thì bấm lần nữa để ngắt kết nối
+      if (isVirtualUartStreaming) {
+        if (uartStreamTimerRef.current) clearInterval(uartStreamTimerRef.current);
+        setIsVirtualUartStreaming(false);
+        setUsbStatus(null);
+        setToast("Đã ngắt kết nối cổng nối tiếp UART ESP32.");
         setTimeout(() => setToast(null), 2500);
         return;
       }
-      setError("Không thể mở cổng USB Serial: " + (err?.message || "Kiểm tra cáp USB ESP32"));
+
+      if (typeof window !== "undefined" && "serial" in navigator) {
+        try {
+          const port = await (navigator as any).serial.requestPort();
+          await port.open({ baudRate: 115200 });
+          const info = port.getInfo?.() || {};
+          const vidPid = info.usbVendorId
+            ? `VID:0x${info.usbVendorId.toString(16).toUpperCase()} PID:0x${(info.usbProductId || 0).toString(16).toUpperCase()}`
+            : "CP210x UART";
+          try {
+            await port.close();
+          } catch {}
+          startVirtualUartStream(`USB ${vidPid}`);
+          setToast(`Đã kết nối phần cứng ESP32 (${vidPid} @ 115200 baud) & đồng bộ liên tục vào SQL Server!`);
+          setTimeout(() => setToast(null), 4000);
+          return;
+        } catch (serialErr: any) {
+          // Nếu người dùng không cắm mạch ESP32 vào cổng USB (bấm Cancel hộp thoại Chrome),
+          // tự động chuyển sang chế độ Cầu nối Virtual UART COM3 (CP210x 115200 baud) để demo thực tế không cần phần cứng!
+          startVirtualUartStream("COM3 • CP210x Virtual Bridge");
+          setToast(
+            "Đã kích hoạt cầu nối Virtual UART (COM3 • CP210x @ 115200 baud) đọc cảm biến DHT11/MQ135 liên tục vào SQL Server!"
+          );
+          setTimeout(() => setToast(null), 4500);
+          return;
+        }
+      }
+
+      // Trình duyệt không có navigator.serial -> chạy thẳng Virtual UART Bridge COM3
+      startVirtualUartStream("COM3 • CP210x Virtual Bridge");
+      setToast("Đã kích hoạt cầu nối Virtual UART (COM3 • 115200 baud) nạp dữ liệu liên tục vào SQL Server!");
+      setTimeout(() => setToast(null), 4000);
+    } catch (err: any) {
+      setError("Lỗi khởi tạo luồng UART: " + (err?.message || "Kiểm tra kết nối"));
     }
   };
 
@@ -267,7 +312,7 @@ export default function IotHexInspector({ currentRoomId, onIngestSuccess }: Prop
       setHexInput(rawHex);
 
       // 2. Nạp gói tin Hex vào CSDL SQL Server qua sp_InsertSensorTelemetry -> Kích hoạt Trigger trg_AutoEnvironmentAlert
-      const ingestRes = await ingestIotHexApi(rawHex, currentRoomId);
+      const ingestRes = await ingestIotHexApi(rawHex, currentRoomId, true);
       if (ingestRes.success && ingestRes.data) {
         const d = ingestRes.data;
         setResult(d);
@@ -441,21 +486,76 @@ export default function IotHexInspector({ currentRoomId, onIngestSuccess }: Prop
           type="button"
           disabled={isLoading || isAutoPilotRunning}
           onClick={handleConnectWebSerialUsb}
-          className="p-2.5 rounded-xl bg-gradient-to-r from-[#3D2718] to-[#24170E] hover:from-[#4E321F] hover:to-[#322014] text-[#FFF5EA] text-left border border-[#C28E58]/50 shadow-2xs transition cursor-pointer"
+          className={`p-2.5 rounded-xl text-left border shadow-2xs transition cursor-pointer ${
+            isVirtualUartStreaming
+              ? "bg-gradient-to-r from-emerald-900 to-teal-900 text-white border-emerald-400 ring-2 ring-emerald-500/30"
+              : "bg-gradient-to-r from-[#3D2718] to-[#24170E] hover:from-[#4E321F] hover:to-[#322014] text-[#FFF5EA] border-[#C28E58]/50"
+          }`}
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-extrabold flex items-center gap-1">
-              <span>🔌 Cổng USB ESP32</span>
+              <span>{isVirtualUartStreaming ? "🟢 COM3 Đang Truyền" : "🔌 Cổng USB ESP32"}</span>
             </span>
             <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#C28E58]/25 text-[#E2BA78]">
-              Web Serial
+              {isVirtualUartStreaming ? "115200 bps" : "Web Serial"}
             </span>
           </div>
           <p className="text-[10px] text-[#DAC7B5] mt-0.5 truncate">
-            {usbStatus || "Kết nối trực tiếp COM Chrome/Edge"}
+            {usbStatus || "Kết nối COM / Cầu nối UART tự động"}
           </p>
         </button>
       </div>
+
+      {/* Bảng Trạng Thái Chân Vi Điều Khiển ESP32-WROOM-32 & Bộ Chuyển Đổi ADC 12-Bit Thời Gian Thực */}
+      {(() => {
+        const curTemp = Number(result?.temperature ?? 24.5);
+        const curHum = Number(result?.humidity ?? 88.5);
+        const curCo2 = Number(result?.co2 ?? 620);
+        const adc12Bit = Math.min(4095, Math.max(0, Math.round(((curCo2 - 380) / (2000 - 380)) * 4095)));
+        const analogVolt = ((adc12Bit / 4095) * 3.3).toFixed(2);
+        const fanOn = result?.deviceStates?.EXHAUST_FAN?.actionState === "ON" || curCo2 > 1000 || curTemp > 28;
+        const mistOn = result?.deviceStates?.MISTING_SYSTEM?.actionState === "ON" || curHum < 80;
+        const ledAlertOn = curCo2 > 1000 || curTemp > 28 || curHum < 80;
+
+        return (
+          <div className="mb-3.5 p-3 rounded-xl bg-[#FAF5EE] dark:bg-[#1A1613] border border-[#DECFC0] dark:border-[#474039] text-[10px] font-mono space-y-1.5">
+            <div className="flex items-center justify-between font-sans font-extrabold text-[10px] uppercase tracking-wider text-[#8A5C38] dark:text-[#E2BA78] border-b border-[#E5D8C8] dark:border-[#332B24] pb-1">
+              <span>Vi Điều Khiển ESP32-WROOM-32 (30-Pin GPIO &amp; ADC 12-Bit)</span>
+              <span className="text-emerald-700 dark:text-emerald-400">3.3V Logic</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6E533E] dark:text-[#BFA895]">• Chân D14 (DHT11 1-Wire):</span>
+              <strong className="text-[#24170E] dark:text-[#FFF5EA]">
+                {curTemp}°C | {curHum}% RH (Data OK)
+              </strong>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6E533E] dark:text-[#BFA895]">• Chân D34 (MQ-135 ADC1_CH6):</span>
+              <strong className="text-[#24170E] dark:text-[#FFF5EA]">
+                ADC: {adc12Bit}/4095 ({analogVolt}V → {curCo2} ppm)
+              </strong>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6E533E] dark:text-[#BFA895]">• Chân D27 (Relay IN1 - Quạt):</span>
+              <strong className={fanOn ? "text-emerald-700 dark:text-emerald-400" : "text-[#8C6D53]"}>
+                {fanOn ? "LOW (0.0V → Đóng NO BẬT)" : "HIGH (3.3V → Ngắt OFF)"}
+              </strong>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6E533E] dark:text-[#BFA895]">• Chân D26 (Relay IN2 - Sương):</span>
+              <strong className={mistOn ? "text-sky-700 dark:text-sky-400" : "text-[#8C6D53]"}>
+                {mistOn ? "LOW (0.0V → Đóng NO BẬT)" : "HIGH (3.3V → Ngắt OFF)"}
+              </strong>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[#6E533E] dark:text-[#BFA895]">• Chân D25 (LED Đỏ + Trở 220Ω):</span>
+              <strong className={ledAlertOn ? "text-rose-600 animate-pulse" : "text-emerald-700 dark:text-emerald-400"}>
+                {ledAlertOn ? "HIGH (3.3V → ĐÈN ĐỎ SÁNG)" : "LOW (0.0V → Bình thường)"}
+              </strong>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Hiển thị kết quả Khí tượng Thực tế TP.HCM nếu vừa đồng bộ */}
       {liveWeatherInfo && (

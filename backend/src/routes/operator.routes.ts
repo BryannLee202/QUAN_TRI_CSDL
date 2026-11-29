@@ -6,6 +6,7 @@ import {
   deleteRoom,
   getTrays,
   getAlerts,
+  getDeviceStates,
   resolveAlert,
   toggleDevice,
   updateTrayStatus,
@@ -29,6 +30,7 @@ router.delete("/operator/rooms/:roomId", requireAuth, requireRole(["Admin"]), de
 
 router.get("/operator/trays", getTrays);
 router.get("/operator/alerts", getAlerts);
+router.get("/operator/devices", getDeviceStates);
 
 // Các thao tác can thiệp phần cứng và CSDL bắt buộc quyền Admin hoặc Operator
 router.post("/operator/alerts/:alertId/resolve", requireAuth, requireRole(["Admin", "Operator"]), resolveAlert);

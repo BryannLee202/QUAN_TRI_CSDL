@@ -642,6 +642,59 @@ export const resolveAlert = async (req: Request, res: Response): Promise<void> =
   }
 };
 
+// 4b. GET /api/operator/devices - Lấy trạng thái Rơ-le mới nhất (DeviceActionLogs) và chỉ số cảm biến thực tế (SensorData) của các buồng
+export const getDeviceStates = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const pool = getPool();
+    if (!pool) {
+      res.status(200).json({
+        success: true,
+        data: { devices: [], telemetryByRoom: {} },
+      });
+      return;
+    }
+
+    const devicesRes = await pool.request().query(`
+      SELECT d.RoomID AS roomId, d.DeviceType AS deviceType, d.ActionState AS actionState, d.TriggeredBy AS triggeredBy, d.Details AS details, d.ExecutedAt AS executedAt
+      FROM (
+        SELECT RoomID, DeviceType, ActionState, TriggeredBy, Details, ExecutedAt,
+               ROW_NUMBER() OVER (PARTITION BY RoomID, DeviceType ORDER BY ActionID DESC) AS rn
+        FROM dbo.DeviceActionLogs
+        WHERE DeviceType IN ('EXHAUST_FAN', 'MISTING_SYSTEM')
+      ) d
+      WHERE d.rn = 1
+    `);
+
+    const telemetryRes = await pool.request().query(`
+      SELECT s.RoomID AS roomId, s.DataID AS dataId, s.Temperature AS temperature, s.Humidity AS humidity, s.CO2Level AS co2, s.LightLux AS lightLux, s.RecordedAt AS recordedAt
+      FROM (
+        SELECT RoomID, DataID, Temperature, Humidity, CO2Level, LightLux, RecordedAt,
+               ROW_NUMBER() OVER (PARTITION BY RoomID ORDER BY RecordedAt DESC, DataID DESC) AS rn
+        FROM dbo.SensorData
+      ) s
+      WHERE s.rn = 1
+    `);
+
+    const telemetryByRoom: Record<number, any> = {};
+    for (const row of telemetryRes.recordset) {
+      telemetryByRoom[row.roomId] = row;
+    }
+
+    res.status(200).json({
+      success: true,
+      data: {
+        devices: devicesRes.recordset,
+        telemetryByRoom,
+      },
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      error: { code: "GET_DEVICES_ERROR", message: error.message || "Lỗi truy vấn trạng thái thiết bị CSDL" },
+    });
+  }
+};
+
 // 5. POST /api/operator/devices/toggle - Điều khiển cưỡng bức thiết bị phần cứng
 export const toggleDevice = async (req: Request, res: Response): Promise<void> => {
   try {

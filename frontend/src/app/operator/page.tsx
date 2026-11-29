@@ -5,7 +5,7 @@ import Link from "next/link";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import AlertFeed from "@/components/operator/AlertFeed";
-import HardwareControls from "@/components/operator/HardwareControls";
+import HardwareControls, { type RoomTelemetrySnapshot } from "@/components/operator/HardwareControls";
 import RoomTabs from "@/components/operator/RoomTabs";
 import StatusLegend from "@/components/operator/StatusLegend";
 import TrayMatrix from "@/components/operator/TrayMatrix";
@@ -23,8 +23,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import {
   createOperatorTraysApi,
   getOperatorAlertsApi,
+  getOperatorDeviceStatesApi,
   getOperatorRoomsApi,
   getOperatorTraysApi,
+  getSampleIotHexApi,
+  ingestIotHexApi,
   resolveOperatorAlertApi,
   toggleOperatorDeviceApi,
   updateOperatorTrayStatusApi,
@@ -49,6 +52,12 @@ export default function OperatorPage() {
 
   const [trays, setTrays] = useState<TrayCell[]>(MOCK_TRAYS);
   const [statusFilter, setStatusFilter] = useState<"ALL" | TrayUiStatus>("ALL");
+  const [telemetryByRoom, setTelemetryByRoom] = useState<Record<number, RoomTelemetrySnapshot>>({
+    1: { temperature: 24.5, humidity: 88.5, co2: 620 },
+    2: { temperature: 20.4, humidity: 86.0, co2: 640 },
+    3: { temperature: 25.0, humidity: 85.0, co2: 680 },
+  });
+  const [isPhysicsSimActive, setIsPhysicsSimActive] = useState<boolean>(false);
 
   const [isCheatsheetOpen, setIsCheatsheetOpen] = useState(false);
   const [selectedTray, setSelectedTray] = useState<TrayCell | null>(null);
@@ -80,11 +89,40 @@ export default function OperatorPage() {
       return;
     }
     try {
-      const [roomsRes, traysRes, alertsRes] = await Promise.allSettled([
+      const [roomsRes, traysRes, alertsRes, devRes] = await Promise.allSettled([
         getOperatorRoomsApi(),
         getOperatorTraysApi(),
         getOperatorAlertsApi(),
+        getOperatorDeviceStatesApi(),
       ]);
+
+      if (devRes.status === "fulfilled" && devRes.value) {
+        const dList = devRes.value.devices;
+        if (Array.isArray(dList) && dList.length > 0) {
+          setDevices((prev) => {
+            const next = { ...prev };
+            for (const row of dList) {
+              next[`${row.roomId}:${row.deviceType}`] = {
+                on: isDeviceOn(row.actionState),
+                actionState: row.actionState,
+                triggeredBy: row.triggeredBy,
+              };
+            }
+            if (typeof window !== "undefined") {
+              try {
+                localStorage.setItem("mushroom_operator_devices", JSON.stringify(next));
+              } catch {}
+            }
+            return next;
+          });
+        }
+        if (devRes.value.telemetryByRoom) {
+          setTelemetryByRoom((prev) => ({
+            ...prev,
+            ...devRes.value.telemetryByRoom,
+          }));
+        }
+      }
 
       if (roomsRes.status === "fulfilled") {
         const rList = Array.isArray(roomsRes.value) ? roomsRes.value : roomsRes.value?.data;
@@ -254,6 +292,65 @@ export default function OperatorPage() {
     (id: number) => rooms.find((r) => r.roomId === id)?.roomCode ?? `Buồng ${id}`,
     [rooms]
   );
+
+  // Vòng lặp Vật lý Nhiệt động lực học Thời gian thực (Thermodynamic Physics Engine):
+  // Khi Kỹ thuật viên gạt bật Quạt hút CO2 hoặc Máy phun sương bằng tay, cứ mỗi 3.5 giây hệ thống tự động
+  // tính toán lượng CO2 giảm / độ ẩm tăng thực tế, sinh gói tin Modbus RTU Hex và ghi bản ghi thật vào CSDL SQL Server!
+  const fanStateForRoom = devices[`${roomId}:EXHAUST_FAN`];
+  const mistStateForRoom = devices[`${roomId}:MISTING_SYSTEM`];
+  const isManualActuatorRunning = Boolean(
+    (fanStateForRoom?.on && fanStateForRoom.triggeredBy !== "T_SQL_TRIGGER_AUTO") ||
+      (mistStateForRoom?.on && mistStateForRoom.triggeredBy !== "T_SQL_TRIGGER_AUTO")
+  );
+
+  useEffect(() => {
+    if (!isManualActuatorRunning || !isAuthenticated || !isStaff) {
+      setIsPhysicsSimActive(false);
+      return;
+    }
+
+    setIsPhysicsSimActive(true);
+    const timer = setInterval(async () => {
+      try {
+        const cur = telemetryByRoom[roomId] || { temperature: 24.5, humidity: 88.5, co2: 620 };
+        let nextTemp = Number(cur.temperature);
+        let nextHum = Number(cur.humidity);
+        let nextCo2 = Number(cur.co2);
+
+        if (fanStateForRoom?.on) {
+          nextCo2 = Math.max(440, Math.round(nextCo2 - 65));
+          nextTemp = Number(Math.max(22.6, nextTemp - 0.2).toFixed(1));
+        }
+        if (mistStateForRoom?.on) {
+          nextHum = Number(Math.min(95.0, nextHum + 1.8).toFixed(1));
+          nextTemp = Number(Math.max(22.6, nextTemp - 0.1).toFixed(1));
+        }
+
+        const sample = await getSampleIotHexApi(nextTemp, nextHum, nextCo2);
+        const rawHex = sample?.data?.rawHex;
+        if (rawHex) {
+          const res = await ingestIotHexApi(rawHex, roomId, false);
+          if (res?.success && res?.data) {
+            const d = res.data;
+            setTelemetryByRoom((prev) => ({
+              ...prev,
+              [roomId]: {
+                dataId: d.dataId,
+                temperature: d.temperature,
+                humidity: d.humidity,
+                co2: d.co2,
+              },
+            }));
+          }
+        }
+      } catch {}
+    }, 3500);
+
+    return () => {
+      clearInterval(timer);
+      setIsPhysicsSimActive(false);
+    };
+  }, [isManualActuatorRunning, isAuthenticated, isStaff, roomId, fanStateForRoom?.on, mistStateForRoom?.on, telemetryByRoom]);
 
   // 3. Xử lý điều khiển thiết bị (Lưu vào CSDL DeviceActionLogs)
   const toggleDevice = useCallback(
@@ -673,10 +770,28 @@ export default function OperatorPage() {
 
         {/* Khối Phải: Điều Khiển Phần Cứng & Cảnh Báo IoT */}
         <div className="space-y-6">
-          <HardwareControls roomId={roomId} devices={devices} onToggle={toggleDevice} />
+          <HardwareControls
+            roomId={roomId}
+            roomCode={roomLabel(roomId)}
+            devices={devices}
+            telemetry={telemetryByRoom[roomId]}
+            isPhysicsSimActive={isPhysicsSimActive}
+            onToggle={toggleDevice}
+          />
           <IotHexInspector
             currentRoomId={roomId}
             onIngestSuccess={(data) => {
+              if (data) {
+                setTelemetryByRoom((prev) => ({
+                  ...prev,
+                  [roomId]: {
+                    dataId: data.dataId,
+                    temperature: Number(data.temperature ?? 24.5),
+                    humidity: Number(data.humidity ?? 88.5),
+                    co2: Number(data.co2 ?? 620),
+                  },
+                }));
+              }
               if (data?.deviceStates) {
                 setDevices((prev) => {
                   const next = { ...prev };

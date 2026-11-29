@@ -117,7 +117,8 @@ export const ingestHexPayload = async (req: Request, res: Response): Promise<voi
     } else if (
       parsed.co2 < Number(roomCfg.CO2Max) * 0.9 &&
       parsed.temperature <= Number(roomCfg.TempMax) - 0.5 &&
-      lastFanState === "ON"
+      lastFanState === "ON" &&
+      (lastFanTrigger === "T_SQL_TRIGGER_AUTO" || req.body.isAutoPilotPhase)
     ) {
       await pool
         .request()
@@ -143,6 +144,7 @@ export const ingestHexPayload = async (req: Request, res: Response): Promise<voi
         ORDER BY ActionID DESC
       `);
     const lastMistState = lastMistRes.recordset[0]?.ActionState || "OFF";
+    const lastMistTrigger = lastMistRes.recordset[0]?.TriggeredBy || "";
 
     if (parsed.humidity < Number(roomCfg.HumidityMin) && lastMistState !== "ON") {
       await pool
@@ -155,7 +157,8 @@ export const ingestHexPayload = async (req: Request, res: Response): Promise<voi
         `);
     } else if (
       parsed.humidity >= Number(roomCfg.HumidityMin) + 0.1 * (Number(roomCfg.HumidityMax) - Number(roomCfg.HumidityMin)) &&
-      lastMistState === "ON"
+      lastMistState === "ON" &&
+      (lastMistTrigger === "T_SQL_TRIGGER_AUTO" || req.body.isAutoPilotPhase)
     ) {
       await pool
         .request()

@@ -356,6 +356,16 @@ export async function getOperatorAlertsApi(roomId?: number) {
   return json.data;
 }
 
+export async function getOperatorDeviceStatesApi() {
+  const res = await fetch(`${API_BASE}/operator/devices`, {
+    headers: getAuthHeaders(),
+    cache: "no-store",
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error?.message || "Lỗi tải trạng thái rơ-le thiết bị");
+  return json.data;
+}
+
 export async function resolveOperatorAlertApi(alertId: number, notes?: string) {
   const res = await fetch(`${API_BASE}/operator/alerts/${alertId}/resolve`, {
     method: "POST",
@@ -550,11 +560,11 @@ export async function decodeIotHexApi(hexPayload: string) {
   return json;
 }
 
-export async function ingestIotHexApi(hexPayload: string, roomId: number = 1) {
+export async function ingestIotHexApi(hexPayload: string, roomId: number = 1, isAutoPilotPhase: boolean = false) {
   const res = await fetch(`${API_BASE}/iot/ingest`, {
     method: "POST",
     headers: getAuthHeaders(),
-    body: JSON.stringify({ hexPayload, roomId }),
+    body: JSON.stringify({ hexPayload, roomId, isAutoPilotPhase }),
   });
   const json = await res.json();
   if (!res.ok) throw new Error(json.error?.message || "Lỗi nạp dữ liệu IoT vào CSDL");
